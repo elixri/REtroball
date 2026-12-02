@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>RETROBALL — modded retro football</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="scoreboard">
+    <div class="team home"><span class="abbr" id="sb-home-abbr">RC</span><span class="score" id="sb-home-score">0</span><i class="poss" id="sb-home-poss">◀</i></div>
+    <div class="mid">
+      <div class="clock" id="sb-clock">3:00</div>
+      <div><div class="quarter" id="sb-quarter">1ST QTR</div><div class="down" id="sb-down">1ST &amp; 10</div><div class="spot" id="sb-spot">OWN 25</div></div>
+    </div>
+    <div class="team away"><i class="poss" id="sb-away-poss">▶</i><span class="score" id="sb-away-score">0</span><span class="abbr" id="sb-away-abbr">PB</span></div>
+  </header>
+
+  <div id="stage">
+    <canvas id="game" width="1120" height="760" aria-label="Football field"></canvas>
+    <div id="scanlines"></div>
+    <div id="banner"><div class="title"></div><div class="sub"></div></div>
+    <div id="kickmeter">
+      <div class="label" id="km-label">FIELD GOAL</div>
+      <div class="bar"><div class="zone" id="km-zone"></div><div class="marker" id="km-marker"></div></div>
+      <div class="hint" id="km-hint">SPACE / TAP WHEN CENTERED</div>
+    </div>
+
+    <div id="overlay">
+      <section class="panel" id="panel-menu">
+        <h1 class="logo">RETRO<span>BALL</span></h1>
+        <p class="tagline">MODDED RETRO FOOTBALL · BUILD YOUR OWN LEAGUE</p>
+        <div class="menu">
+          <button class="btn big" id="btn-quick">QUICK GAME</button>
+          <button class="btn big" id="btn-season">SEASON</button>
+          <div class="row2">
+            <button class="btn ghost" id="btn-mods">MODS</button>
+            <button class="btn ghost" id="btn-howto">HOW TO PLAY</button>
+          </div>
+        </div>
+        <p class="foot">ORIGINAL 8-BIT FOOTBALL · KEYBOARD, MOUSE OR TOUCH · PRESS M TO MUTE</p>
+      </section>
+
+      <section class="panel" id="panel-mods">
+        <h2>MODS</h2>
+        <div class="form">
+          <fieldset>
+            <legend>YOUR TEAM</legend>
+            <div class="row"><label for="set-team-name">NAME</label><input type="text" id="set-team-name" maxlength="18"></div>
+            <div class="row"><label for="set-team-abbr">ABBR</label><input type="text" id="set-team-abbr" maxlength="3"></div>
+            <div class="row"><label for="set-team-color">JERSEY</label><input type="color" id="set-team-color"></div>
+            <div class="row"><label for="set-team-accent">HELMET</label><input type="color" id="set-team-accent"></div>
+          </fieldset>
+          <fieldset>
+            <legend>OPPONENT (QUICK GAME)</legend>
+            <div class="row"><label for="set-opp-name">NAME</label><input type="text" id="set-opp-name" maxlength="18"></div>
+            <div class="row"><label for="set-opp-abbr">ABBR</label><input type="text" id="set-opp-abbr" maxlength="3"></div>
+            <div class="row"><label for="set-opp-color">JERSEY</label><input type="color" id="set-opp-color"></div>
+            <div class="row"><label for="set-opp-accent">HELMET</label><input type="color" id="set-opp-accent"></div>
+          </fieldset>
+          <fieldset>
+            <legend>RULES</legend>
+            <div class="row"><label for="set-difficulty">DIFFICULTY</label>
+              <select id="set-difficulty"><option value="easy">EASY</option><option value="normal">NORMAL</option><option value="hard">HARD</option></select></div>
+            <div class="row"><label for="set-quarter">QUARTER LENGTH</label>
+              <select id="set-quarter"><option value="60">1:00</option><option value="90">1:30</option><option value="120">2:00</option><option value="150">2:30</option><option value="180">3:00</option><option value="240">4:00</option><option value="300">5:00</option></select></div>
+            <div class="row"><label for="set-speed">GAME SPEED</label>
+              <select id="set-speed"><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select></div>
+            <div class="row"><label for="set-theme">STADIUM</label>
+              <select id="set-theme"><option value="day">DAY</option><option value="night">NIGHT</option><option value="snow">SNOW</option></select></div>
+          </fieldset>
+          <fieldset>
+            <legend>GAMEPLAY MODS</legend>
+            <div id="mod-toggles"></div>
+          </fieldset>
+          <fieldset>
+            <legend>OPTIONS</legend>
+            <label class="mod"><input type="checkbox" id="opt-scanlines"><span class="name">CRT SCANLINES</span></label>
+            <label class="mod"><input type="checkbox" id="opt-sound"><span class="name">SOUND</span></label>
+            <label class="mod"><input type="checkbox" id="opt-hints"><span class="name">CONTROL HINTS</span></label>
+            <label class="mod"><input type="checkbox" id="opt-autokicks"><span class="name">AUTO KICKS</span><span class="desc">skip the timing meter</span></label>
+          </fieldset>
+        </div>
+        <div class="actions">
+          <button class="btn" id="btn-mods-save">SAVE</button>
+          <button class="btn ghost" id="btn-mods-reset">RESET DEFAULTS</button>
+          <button class="btn ghost" id="btn-mods-close">CANCEL</button>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-howto">
+        <h2>HOW TO PLAY</h2>
+        <div class="howto">
+          <p><b>GOAL:</b> outscore the other team in four quarters. 4 downs to move 10 yards, touchdowns are 6 (+1 kick), field goals are 3.</p>
+          <ul>
+            <li><b>CALL A PLAY</b> — click the buttons or press <b>1–8</b>. On 4th down: <b>9</b> punt, <b>0</b> field goal.</li>
+            <li><b>SNAP</b> — <b>SPACE</b> or tap the field.</li>
+            <li><b>PASS</b> — the QB drops back on his own. <b>Q / E</b> (or TAB) switch the target, <b>SPACE</b> throws, or simply <b>click a receiver</b>. Run past the line of scrimmage to scramble instead.</li>
+            <li><b>RUN</b> — steer the ball carrier with <b>ARROWS / WASD</b> or drag anywhere on the field. Dodge defenders; they must touch you to tackle.</li>
+            <li><b>DEFENSE</b> — you control one defender. <b>TAB / SPACE</b> switches to the defender nearest the ball. Run into the carrier to tackle, or get to the landing marker to intercept.</li>
+            <li><b>KICKS</b> — press <b>SPACE</b> when the marker is in the green zone. Longer kicks have a smaller zone.</li>
+            <li><b>P</b> pause · <b>M</b> mute · <b>ESC</b> back.</li>
+          </ul>
+          <p><b>MODS</b> let you rename and recolor both teams, change difficulty, quarter length, speed, stadium and switch gameplay mods on or off. Everything is saved in your browser.</p>
+        </div>
+        <div class="actions"><button class="btn" id="btn-howto-close">BACK</button></div>
+      </section>
+
+      <section class="panel" id="panel-pause">
+        <h2>PAUSED</h2>
+        <div class="menu">
+          <button class="btn big" id="btn-resume">RESUME</button>
+          <button class="btn ghost" id="btn-pause-mods">MODS</button>
+          <button class="btn danger" id="btn-quit">QUIT TO MENU</button>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-gameover">
+        <div class="final" id="go-title">FINAL</div>
+        <div class="tagline" id="go-score">0 - 0</div>
+        <div id="go-stats"></div>
+        <div class="actions">
+          <button class="btn big" id="btn-rematch">REMATCH</button>
+          <button class="btn big" id="btn-season-continue">CONTINUE SEASON</button>
+          <button class="btn ghost" id="btn-gameover-menu">MENU</button>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-season">
+        <h2 id="season-title">SEASON</h2>
+        <div class="tagline" id="your-record">YOUR RECORD: 0-0</div>
+        <div id="season-table"></div>
+        <p class="tagline" id="season-matchup"></p>
+        <div class="actions">
+          <button class="btn big" id="btn-season-play">PLAY THIS WEEK</button>
+          <button class="btn big" id="btn-season-new">NEW SEASON</button>
+          <button class="btn ghost" id="btn-season-close">CLOSE</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <footer id="dock"></footer>
+</div>
+
+<script src="js/util.js"></script>
+<script src="js/config.js"></script>
+<script src="js/plays.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/season.js"></script>
+<script src="js/render.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
