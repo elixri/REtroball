@@ -51,9 +51,9 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
   round) to put him on the field; tap two starters to swap their spots; an EMPTY spot means nobody of that
   position is on the field. ↺ on a bench group (or RESET ALL) returns to the game's own best-rated order.
   Takes effect at the next play (incl. the opening kickoff) and is saved with your game — positions never
-  change, only who starts. DONE / X / Esc closes it. **GAME ROSTER ›** hands over to the game's own Roster
-  screen (tap a player there for his details): it just gets out of the way when the game's ROSTER button opened
-  the menu, or opens that screen when you came from the mod menu in the hub.
+  change, only who starts. When you press the game's own ROSTER button in the hub, the menu takes that
+  screen's place, so DONE / X / Esc return to the hub. **GAME ROSTER ›** opens the game's own Roster
+  screen (tap a player there for his details) — and closes the menu, whichever way it was opened.
 - First launch asks whether to load `saves/starter.json` (max credits / facilities / full roster).
 
 ### Features

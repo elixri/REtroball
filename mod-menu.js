@@ -471,7 +471,7 @@
     if (f) f.sprite = window._W._c1[sheets[fy]]._31;
     return f;
   }
-  var luFaceScale = 1; /* canvas px per sprite px for the 1x (32x36 game px) face boxes; re-derived from the canvas scale so faces stay crisp */
+  var luFaceScale = 2, luBenchScale = 1; /* canvas px per sprite px for the 1.25x (field) and 1x (bench) face boxes; re-derived from the canvas scale so faces stay crisp */
   function portraitCanvas(p, scale) {
     var c = document.createElement("canvas"), f = faceFrame(p);
     c.className = "face" + (f ? "" : " none");
@@ -527,8 +527,8 @@
       el.style.left = r.left + "px"; el.style.top = r.top + "px"; el.style.width = r.width + "px"; el.style.height = r.height + "px";
       el.style.setProperty("--u", (r.height / LU_H) + "px");
     }
-    var u = r.height / LU_H, fs = Math.max(1, Math.round(u));
-    if (fs !== luFaceScale && el.classList.contains("open")) { luFaceScale = fs; renderLineup(); }
+    var u = r.height / LU_H, fs = Math.max(1, Math.round(1.25 * u)), bs = Math.max(1, Math.round(u));
+    if ((fs !== luFaceScale || bs !== luBenchScale) && el.classList.contains("open")) { luFaceScale = fs; luBenchScale = bs; renderLineup(); }
   }
   function lineupSyncLoop() {
     var el = document.getElementById("jax-lu");
@@ -574,7 +574,7 @@
     row.className = "brow " + SIDE[posKey] + (isInjured(p) ? " inj" : "");
     row.setAttribute("data-cg", cgOf(POS_NUM[posKey])); row.setAttribute("data-p", String(p));
     var r = playerRating(p), ci = condInfo(p);
-    row.appendChild(portraitCanvas(p, luFaceScale));
+    row.appendChild(portraitCanvas(p, luBenchScale));
     var info = document.createElement("div"); info.className = "info";
     var top = document.createElement("div"); top.className = "top";
     var lab = document.createElement("span"); lab.className = "pos"; lab.textContent = posKey;
@@ -607,15 +607,16 @@
   function fieldColumn(cap, posKeys, groups) {
     var col = document.createElement("div"); col.className = "fcol";
     var c = document.createElement("div"); c.className = "cap"; c.textContent = cap; col.appendChild(c);
+    var stack = document.createElement("div"); stack.className = "stack"; col.appendChild(stack); /* cards wrap into a 2nd column past three */
     var any = false, have = false;
     posKeys.forEach(function (k) {
       var list = groups[k]; if (!list) return;
       have = true;
       var s = lineupSplit(list);
-      s.field.forEach(function (p) { any = true; col.appendChild(playerCard(p, k, "slot", function () { lineupTap("slot", k, p); })); });
-      if (!s.field.length) col.appendChild(emptySlot(k, function () { lineupTap("slot", k, null); })); /* position has players, none on the field */
+      s.field.forEach(function (p) { any = true; stack.appendChild(playerCard(p, k, "slot", function () { lineupTap("slot", k, p); })); });
+      if (!s.field.length) stack.appendChild(emptySlot(k, function () { lineupTap("slot", k, null); })); /* position has players, none on the field */
     });
-    if (!have) col.appendChild(emptySlot(posKeys[0], function () { lineupTap("slot", posKeys[0], null); })); /* nobody on the roster at all */
+    if (!have) stack.appendChild(emptySlot(posKeys[0], function () { lineupTap("slot", posKeys[0], null); })); /* nobody on the roster at all */
     return col;
   }
   function renderLineup() {
@@ -643,9 +644,18 @@
     var labD = document.createElement("div"); labD.className = "side def"; labD.textContent = "←  DEFENSE"; field.appendChild(labD);
     board.appendChild(field);
 
-    /* the bench */
+    /* the bench: one framed group per position, laid out as a strip that scrolls sideways with < > */
     var bench = document.createElement("div"); bench.className = "bench";
     var bh = document.createElement("div"); bh.className = "lsec"; bh.textContent = "NOT PLAYING  ·  BENCH + INJURED"; board.appendChild(bh);
+    var navL = document.createElement("button"); navL.type = "button"; navL.tabIndex = -1; navL.className = "gbtn bnav left"; navL.textContent = "\u25C2"; navL.title = "Scroll the bench";
+    var navR = document.createElement("button"); navR.type = "button"; navR.tabIndex = -1; navR.className = "gbtn bnav right"; navR.textContent = "\u25B8"; navR.title = "Scroll the bench";
+    var strip = document.createElement("div"); strip.className = "bstrip";
+    var updateNav = function () { var max = strip.scrollWidth - strip.clientWidth; navL.disabled = strip.scrollLeft <= 2; navR.disabled = strip.scrollLeft >= max - 2; navL.style.visibility = navR.style.visibility = max > 4 ? "" : "hidden"; };
+    navL.onclick = function () { strip.scrollBy({ left: -Math.max(80, strip.clientWidth - 120), behavior: "smooth" }); };
+    navR.onclick = function () { strip.scrollBy({ left: Math.max(80, strip.clientWidth - 120), behavior: "smooth" }); };
+    strip.addEventListener("scroll", updateNav);
+    bench.appendChild(navL); bench.appendChild(strip); bench.appendChild(navR);
+    setTimeout(updateNav, 0);
     var anyOut = false, benchKeys = [];
     keys.forEach(function (k) { var bk = BENCH_KEY[k] || k; if (benchKeys.indexOf(bk) < 0) benchKeys.push(bk); });
     benchKeys.forEach(function (bk) {
@@ -660,10 +670,13 @@
       rst.title = "Reset " + CG_NAME[cg] + " to the game's auto order";
       rst.onclick = function () { lineupResetGroup(cg); };
       lab.appendChild(rst); grp.appendChild(lab);
-      out.forEach(function (p) { grp.appendChild(benchRow(p, LINEUP_POS[posOf(p)], function () { lineupTap("bench", LINEUP_POS[posOf(p)], p); })); });
-      bench.appendChild(grp);
+      var chips = document.createElement("div"); chips.className = "chips";
+      out.forEach(function (p) { chips.appendChild(benchRow(p, LINEUP_POS[posOf(p)], function () { lineupTap("bench", LINEUP_POS[posOf(p)], p); })); });
+      grp.appendChild(chips);
+      strip.appendChild(grp);
     });
-    if (!anyOut) { var none = document.createElement("div"); none.className = "none"; none.textContent = "EVERYONE IS ON THE FIELD"; bench.appendChild(none); }
+    if (!anyOut) { var none = document.createElement("div"); none.className = "none"; none.textContent = "EVERYONE IS ON THE FIELD"; strip.appendChild(none); }
+    setTimeout(updateNav, 50);
     board.appendChild(bench);
 
     /* selection highlight: selected card, candidates of the same starter group, everything else dimmed */
@@ -777,15 +790,27 @@
     lineupSel = null;
     if (!panel.classList.contains("open")) setGamePaused(false);
   }
+  /* The hub's ROSTER button diverts to the Free Agents screen (room 7) while the team's free-agent list
+     (freeagentlist = _tQ) has entries; only then does room_goto(25) go to the Roster screen. */
+  function teamFreeAgentCount() {
+    try { var ctx = userTeamContext(), q = ctx && ctx._tQ; if (q === undefined || q === null || typeof window._1n !== "function") return 0; var n = window._1n(q); return typeof n === "number" && isFinite(n) ? n : 0; } catch (e) { return 0; }
+  }
   /* btn_click_Roster (_NT) is the click script of the hub's ROSTER button; the button instance binds it at
      creation (obj create: self.btn_click_Roster = method(self, _NT)), and the hub is always (re)created after
      the title screen, i.e. after boot. Replace the global (and the script registry entry) so the button runs
-     our wrapper: the original still opens the roster screen, then the lineup menu slides in on top. */
+     our wrapper. In the hub (with no free agents pending) our menu REPLACES the game's roster screen: the
+     original is not run, the game stays in the hub, so DONE returns to the hub and GAME ROSTER is the way to
+     the game's own Roster screen. Anywhere else (or when the runtime cannot tell us the room) the original
+     runs first and the menu opens on top, as before. */
   function installRosterButtonHook() {
     if (window.__jaxRosterHook || typeof window._NT !== "function") return false;
     var orig = window._NT;
     var wrapped = function () {
-      var r = orig.apply(this, arguments);
+      var room = currentRoomId(), inHub = room === HUB_ROOM;
+      var replace = inHub && teamFreeAgentCount() === 0;
+      var r;
+      if (!replace) r = orig.apply(this, arguments);
+      if (inHub && !replace) return r; /* free agents pending: the game wants its Free Agents screen */
       try { setTimeout(function () { openLineup(true); }, 80); } catch (e) {}
       return r;
     };
