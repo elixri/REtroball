@@ -31,7 +31,7 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 
 ## Using the mod menu
 
-- **⛶ FULLSCREEN** button (bottom-left) or **F** renders the game at full window size — the way it's meant to be seen.
+- **⛶** (bottom-left) or **F** = fullscreen. The game scales itself to the window (aspect kept) and re-scales on resize — don't add CSS canvas sizing, it breaks mouse mapping.
 - **MOD MENU** button (top-right) opens the panel, **X** closes it, **/** hides/shows everything.
 - Toggles take effect immediately. Save edits (credits, salary cap, fans, roster, draft picks,
   facilities) are written to the save and show after **RELOAD GAME**.
