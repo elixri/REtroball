@@ -97,6 +97,13 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
   #jax-open{top:8px;right:8px;font-size:9px;padding:10px 11px}
   #jax-panel{top:8px;right:8px;bottom:8px;width:calc(100vw - 16px)}
 }
+#jax-boot{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9000;width:min(460px,92vw);
+  background:#1a4fd6;border:3px solid #fff;border-radius:12px;padding:18px;font-family:"Press Start 2P",monospace;color:#fff;
+  box-shadow:#101010 12px 12px 0}
+#jax-boot.show{display:block}
+#jax-boot .t{font-size:12px;margin:0 0 12px;color:#ffeb3b}
+#jax-boot .d{font-size:8px;line-height:1.8;margin:0 0 14px}
+#jax-boot button{font-family:"Press Start 2P",monospace;font-size:8px;color:#fff;background:#163db0;border:2px solid #fff;border-radius:8px;padding:10px 8px;cursor:pointer;width:100%}
 #jax-alert,#jax-export{
   display:none;position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.55);
   align-items:center;justify-content:center
@@ -126,6 +133,8 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
     <p>Your browser does not support HTML5 canvas.</p>
   </canvas>
 </div>
+
+<div id="jax-boot"><div class="t">GAME NOT LOADED</div><div class="d"></div><button type="button" id="jax-boot-close">DISMISS</button></div>
 
 <div id="jax-dimmer"></div>
 <button id="jax-open" type="button" tabindex="-1">MOD MENU</button>

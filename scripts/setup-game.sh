@@ -26,4 +26,7 @@ if [ -z "$SRC" ]; then
   exit 1
 fi
 cp -R "$SRC" ./html5game
+# upstream's bundle ends with a stray `cpd;` statement (ReferenceError) followed by their speed
+# patch. We strip the stray line; the speed patch lives in mod-menu.js instead.
+sed -i '/^cpd;$/d' ./html5game/RetroBowl.js 2>/dev/null || true
 echo "Done: $(ls html5game | wc -l | tr -d ' ') files in html5game/. Now run: npm start  (or: python3 -m http.server 8000)"

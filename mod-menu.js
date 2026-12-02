@@ -34,20 +34,99 @@
     ] }
   ];
 
+  var BOOT_TIMEOUT_MS = 15000;
+  var bootWarned = false;
+
+  function showBootError(title, detail) {
+    var el = document.getElementById("jax-boot");
+    if (!el) { alert(title + "\n" + detail); return; }
+    el.querySelector(".t").textContent = title;
+    el.querySelector(".d").textContent = detail;
+    el.classList.add("show");
+  }
+
+  function hasWebGL() {
+    try {
+      var c = document.createElement("canvas");
+      return !!(c.getContext("webgl") || c.getContext("experimental-webgl"));
+    } catch (e) { return false; }
+  }
+
   function boot() {
     if (typeof GameMaker_Init !== "function") {
+      if (!bootWarned) {
+        bootWarned = true;
+        setTimeout(function () {
+          if (typeof GameMaker_Init !== "function") {
+            setStatus("HOOKS: RUNTIME NOT LOADED");
+            showBootError(
+              "GAME RUNTIME DID NOT LOAD",
+              "html5game/RetroBowl.js (4 MB) did not arrive. Either it is missing (run: bash scripts/setup-game.sh) " +
+              "or the hosted preview blocked the large file. Run the game locally with: npm start"
+            );
+          }
+        }, BOOT_TIMEOUT_MS);
+      }
       setTimeout(boot, 40);
       return;
     }
     GameMaker_Init();
     installGameplayHooks();
+    installSpeedPatch();
     setStatus();
   }
   window.addEventListener("load", function () {
     window.PokiSDK = null;
     window.PokiSDK_OK = false;
+    var closeBtn = document.getElementById("jax-boot-close");
+    if (closeBtn) closeBtn.onclick = function () { document.getElementById("jax-boot").classList.remove("show"); };
+    if (!hasWebGL()) {
+      setStatus("HOOKS: NO WEBGL");
+      showBootError("WEBGL IS REQUIRED", "This browser could not create a WebGL context, which the game needs. Enable hardware acceleration or try another browser / device.");
+    }
     boot();
   });
+
+  /* Player-speed patch (from the original project; it was appended to the game bundle there and
+     never ran because of a stray identifier before it). Wraps the runtime's per-frame step. */
+  function installSpeedPatch() {
+    if (window.__jaxSpeedPatch || typeof window._Gi5 !== "function") return;
+    window.__jaxSpeedPatch = true;
+    window.__jaxFrame = 0;
+    function mult() {
+      try {
+        var m = Number(window.JaxMods && window.JaxMods.playerSpeedMult);
+        if (!isFinite(m) || m <= 1) return 1;
+        return Math.min(m, 3);
+      } catch (e) { return 1; }
+    }
+    var origStep = window._Gi5;
+    window._Gi5 = function () {
+      window.__jaxFrame = (window.__jaxFrame + 1) | 0;
+      var r = origStep.apply(this, arguments);
+      try {
+        var m = mult();
+        if (m > 1) {
+          var holderId = getBallHolder();
+          if (holderId !== null) {
+            eachFieldPlayer(function (inst) {
+              if (!inst || inst._j51 === undefined || inst._O01 === 1) return;
+              if (!(inst._lT === true || inst._lT === 1)) return;
+              if (!(inst.id === holderId || inst === holderId)) return;
+              if (inst._jaxBoostedFrame === window.__jaxFrame) return;
+              inst._jaxBoostedFrame = window.__jaxFrame;
+              inst._j51 = inst._j51 * (1 + (m - 1) * 0.85);
+              if (inst._W1 !== undefined && inst._W1 > 0) {
+                var cap = 7 + m * 3.5;
+                if (inst._W1 < cap) inst._W1 = Math.min(inst._W1 * (1 + (m - 1) * 0.08), cap);
+              }
+            });
+          }
+        }
+      } catch (e) {}
+      return r;
+    };
+  }
 
   var SAVE_KEYS = ["RetroBowl.0.savedata.ini", "RetroBowlModded.0.savedata.ini"];
   var panel = document.getElementById("jax-panel");

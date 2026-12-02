@@ -4,11 +4,8 @@
   "description": "RETROBALL — my own mod menu for Retro Bowl (fan project, based on retro-bowl-modded)",
   "scripts": {
     "setup": "bash scripts/setup-game.sh",
-    "start": "npx serve .",
-    "dev": "npx serve ."
+    "start": "node scripts/serve.js",
+    "dev": "node scripts/serve.js"
   },
-  "license": "MIT",
-  "devDependencies": {
-    "serve": "^14.2.4"
-  }
+  "license": "MIT"
 }

@@ -12,10 +12,18 @@ Based on [jaxsonbunch/retro-bowl-modded](https://github.com/jaxsonbunch/retro-bo
 
 ```bash
 bash scripts/setup-game.sh      # or: npm run setup — downloads the game runtime into ./html5game (git-ignored)
-npm start                       # or: python3 -m http.server 8000  →  http://localhost:8000
+npm start                       # → node scripts/serve.js → http://localhost:8000
 ```
 
-The game must be served over HTTP (GameMaker HTML5 builds don't run from `file://`).
+The game must be served over HTTP (GameMaker HTML5 builds don't run from `file://`). The bundled
+server gzips the 4 MB runtime (~0.7 MB over the wire) and disables caching, which also matters in
+hosted previews: if the page shows **GAME RUNTIME DID NOT LOAD**, the big script was blocked by the
+hosting/proxy — run it locally. **WEBGL IS REQUIRED** means the browser has no WebGL (enable
+hardware acceleration). The panel footer shows the hook status (`HOOKS: ACTIVE` = good).
+
+Note: upstream's game bundle ends with a stray `cpd;` statement that throws and silently kills
+their player-speed patch. `setup-game.sh` strips that line and the speed patch lives in
+`mod-menu.js` (`installSpeedPatch`) where it actually runs.
 
 ## Using the mod menu
 
@@ -54,6 +62,7 @@ index.html            game shell + mod panel markup/CSS
 mod-menu.js           mod registry, game hooks, profiles, snapshots, save editors
 saves/starter.json    optional starter save (from the original project)
 scripts/setup-game.sh fetches the game runtime into html5game/ (git-ignored)
+scripts/serve.js      zero-dependency static server with gzip (npm start)
 standalone/           a from-scratch original 8-bit football game (HTML5 canvas) — optional bonus, open standalone/standalone.html
 LICENSE               MIT (copyright notice of the original author preserved)
 ```
