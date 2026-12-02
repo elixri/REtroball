@@ -1480,16 +1480,34 @@
           out.id = "v-" + m.id + "-label"; out.style.cssText = "font-size:9px;min-width:32px";
           var fmt = m.fmt || function (v) { return v.toFixed(1) + "x"; };
           out.textContent = fmt(Number(gameplayMods[m.id]));
-          range.oninput = function () {
-            var v = parseFloat(this.value);
+          var step = m.step || 1;
+          function setRange(v, fromSlider) {
+            v = Math.round((Number(v) - m.min) / step) * step + m.min; /* snap to the slider grid */
             if (isNaN(v)) v = m.def;
-            v = Math.max(m.min, Math.min(v, m.max));
+            v = Math.max(m.min, Math.min(Math.round(v * 1000) / 1000, m.max));
             gameplayMods[m.id] = v;
+            if (!fromSlider) range.value = v;
             out.textContent = fmt(v);
             saveGameplayMods();
             if (typeof m.apply === "function") { try { m.apply(v); } catch (e) {} }
+          }
+          range.oninput = function () { setRange(parseFloat(this.value), true); };
+          /* Some embedded browsers drop a range drag on release: the knob must always show what the game runs with. */
+          range.onchange = function () {
+            var self = this;
+            [0, 60].forEach(function (ms) { setTimeout(function () { if (self.value != gameplayMods[m.id]) self.value = gameplayMods[m.id]; }, ms); });
           };
-          row.appendChild(range); row.appendChild(out);
+          function stepBtn(txt, title) {
+            var b = document.createElement("button"); b.type = "button"; b.className = "sq"; b.tabIndex = -1;
+            b.textContent = txt; b.title = title;
+            b.style.cssText = "width:24px;height:24px;padding:0;line-height:1;font-size:12px;flex-shrink:0";
+            b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); setRange(Number(gameplayMods[m.id]) + (txt === "+" ? step : -step), false); };
+            return b;
+          }
+          row.appendChild(stepBtn("\u2212", "-" + step));
+          row.appendChild(range);
+          row.appendChild(stepBtn("+", "+" + step));
+          row.appendChild(out);
           box.appendChild(lab); box.appendChild(row);
           return;
         }
