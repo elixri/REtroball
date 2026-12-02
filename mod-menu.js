@@ -37,13 +37,27 @@
   var BOOT_TIMEOUT_MS = 15000;
   var bootWarned = false;
 
+  var bootHidden = false;
   function showBootError(title, detail) {
     var el = document.getElementById("jax-boot");
     if (!el) { alert(title + "\n" + detail); return; }
     el.querySelector(".t").textContent = title;
     el.querySelector(".d").textContent = detail;
+    el.classList.remove("loading");
     el.classList.add("show");
   }
+  /* The "LOADING" box goes away once the runtime has taken its own loading screen down
+     (it creates #loading_screen in GameMaker_Init and removes it when the game is ready). */
+  function hideBootWhenReady() {
+    if (bootHidden) return;
+    var ls = document.getElementById("loading_screen");
+    if (ls) { bootSeenLoadingScreen = true; return; }
+    if (!bootSeenLoadingScreen && Date.now() - bootStartedAt < 1500) return;
+    bootHidden = true;
+    var el = document.getElementById("jax-boot");
+    if (el) el.classList.remove("show", "loading");
+  }
+  var bootSeenLoadingScreen = false, bootStartedAt = Date.now();
 
   function hasWebGL() {
     try {
@@ -70,10 +84,12 @@
       setTimeout(boot, 40);
       return;
     }
+    bootStartedAt = Date.now();
     GameMaker_Init();
     installGameplayHooks();
     installSpeedPatch();
     setStatus();
+    setTimeout(hideBootWhenReady, 12000); /* fallback */
   }
   window.addEventListener("load", function () {
     window.PokiSDK = null;
@@ -103,6 +119,8 @@
     var origStep = window._ya6;
     window._ya6 = function () {
       window.__jaxFrame = (window.__jaxFrame + 1) | 0;
+      fpsFrames++;
+      if (!bootHidden) hideBootWhenReady();
       var r = origStep.apply(this, arguments);
       try {
         var m = mult();
@@ -149,11 +167,17 @@
   var stiffArmCooldown = 0;
   var uiState = 0;
 
+  /* Status line = hook state + live FPS (frames counted in the per-frame step wrapper). */
+  var statusBase = "", fpsFrames = 0, fpsText = "";
+  function paintStatus() { if (statusEl) statusEl.textContent = statusBase + (fpsText ? "  ·  " + fpsText : ""); }
   function setStatus(text) {
-    if (!statusEl) return;
-    if (text) { statusEl.textContent = text; return; }
-    statusEl.textContent = typeof window._Qm === "function" ? "HOOKS: ACTIVE" : "HOOKS: NOT DETECTED";
+    statusBase = text || (typeof window._Qm === "function" ? "HOOKS: ACTIVE" : "HOOKS: NOT DETECTED");
+    paintStatus();
   }
+  window.setInterval(function () {
+    var fps = fpsFrames; fpsFrames = 0; window.__jaxFPS = fps;
+    if (fps > 0) { fpsText = fps + " FPS"; paintStatus(); }
+  }, 1000);
 
   try {
     var savedGameplayMods = JSON.parse(localStorage.getItem(MOD_SETTINGS_KEY) || "{}");

@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>RETROBALL · Modded</title>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="preload" href="html5game/RetroBowl.js?v=__BUILD__" as="script">
 <style>
 html,body{margin:0;padding:0;background:#000;border:0;overflow:hidden}
 /* Stock GameMaker shell sizing: do NOT set canvas width/height here. The game scales the canvas
@@ -110,6 +111,10 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
   background:#1a4fd6;border:3px solid #fff;border-radius:12px;padding:18px;font-family:"Press Start 2P",monospace;color:#fff;
   box-shadow:#101010 12px 12px 0}
 #jax-boot.show{display:block}
+#jax-boot.loading .t{color:#fff}
+#jax-boot.loading #jax-boot-close{display:none}
+#jax-boot.loading .d::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:jaxdots 1.2s steps(4,end) infinite}
+@keyframes jaxdots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 #jax-boot .t{font-size:12px;margin:0 0 12px;color:#ffeb3b}
 #jax-boot .d{font-size:8px;line-height:1.8;margin:0 0 14px}
 #jax-boot button{font-family:"Press Start 2P",monospace;font-size:8px;color:#fff;background:#163db0;border:2px solid #fff;border-radius:8px;padding:10px 8px;cursor:pointer;width:100%}
@@ -143,7 +148,8 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
   </canvas>
 </div>
 
-<div id="jax-boot"><div class="t">GAME NOT LOADED</div><div class="d"></div><button type="button" id="jax-boot-close">DISMISS</button></div>
+<div id="jax-boot" class="show loading"><div class="t">LOADING</div><div class="d">Downloading the game (~3 MB). First load in the hosted preview can take a few seconds</div><button type="button" id="jax-boot-close">DISMISS</button></div>
+<script>/* visible immediately, before the 5 MB game script arrives */</script>
 
 <div id="jax-dimmer"></div>
 <button id="jax-fs" type="button" tabindex="-1" title="Fullscreen (F)">⛶</button>
@@ -302,7 +308,7 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
   if (fsBtn) fsBtn.onclick = function (e) { e.stopPropagation(); toggleFullscreen(); };
 })();
 </script>
-<script src="html5game/RetroBowl.js"></script>
-<script src="mod-menu.js"></script>
+<script src="html5game/RetroBowl.js?v=__BUILD__"></script>
+<script src="mod-menu.js?v=__BUILD__"></script>
 </body>
 </html>

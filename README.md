@@ -21,8 +21,8 @@ npm start         # → node scripts/serve.js → http://localhost:8000
 
 (`sh scripts/setup-game.sh` does the same via curl+tar if you prefer a shell script.)
 
-The game must be served over HTTP (GameMaker HTML5 builds don't run from `file://`). The bundled
-server gzips the 5.4 MB runtime (~0.8 MB over the wire) and disables caching, which also matters in
+The game must be served over HTTP (GameMaker HTML5 builds don't run from `file://`). A **LOADING** box is shown
+until the game is ready. The bundled server gzips the 5.4 MB runtime (~0.8 MB over the wire; reloads revalidate and get 304s), which also matters in
 hosted previews: if the page shows **GAME RUNTIME DID NOT LOAD**, the big script was blocked by the
 hosting/proxy — run it locally. **WEBGL IS REQUIRED** means the browser has no WebGL (enable
 hardware acceleration). The panel footer shows the hook status (`HOOKS: ACTIVE` = good).

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /* Zero-dependency static server for RETROBALL.
    - gzip for text assets (the GameMaker runtime is ~4 MB raw, ~1 MB gzipped)
-   - Cache-Control: no-store so hosted previews never serve stale files
+   - Cache-Control: no-cache + ETag: the browser may keep files but must revalidate, so
+     reloads get cheap 304s (first load ~3 MB gz, reloads ~0) and nothing stale is ever served
    - correct MIME types for .js/.ogg/.txt (GameMaker loads all of them)
    Usage: node scripts/serve.js   (PORT env overrides 8000) */
 'use strict';
@@ -35,11 +36,34 @@ function gzipBuffer(filePath, mtime, cb) {
     .on('error', cb);
 }
 
+/* Build stamp injected into index.html (?v=__BUILD__ on the script tags). Changes on every server
+   start, so hosted previews / proxies that cache by URL can never serve a stale mod-menu.js or
+   game bundle after an update. */
+const BUILD = 'b' + Date.now().toString(36);
+
 const server = http.createServer((req, res) => {
   let urlPath;
   try {
     urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
     if (urlPath.endsWith('/')) urlPath += 'index.html';
+    if (urlPath === '/index.html') {
+      const buf = Buffer.from(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/__BUILD__/g, BUILD));
+      const headers = {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'Access-Control-Allow-Origin': '*',
+        'Vary': 'Accept-Encoding',
+        'ETag': '"' + BUILD + '"',
+      };
+      const gzip = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+      if (gzip) headers['Content-Encoding'] = 'gzip';
+      if (req.headers['if-none-match'] === headers['ETag']) { res.writeHead(304, headers); return res.end(); }
+      res.writeHead(200, headers);
+      if (req.method === 'HEAD') return res.end();
+      res.end(gzip ? zlib.gzipSync(buf) : buf);
+      console.log(`${new Date().toISOString()} ${req.method} /index.html ${BUILD}${gzip ? ' (gzip)' : ''}`);
+      return;
+    }
     const filePath = path.normalize(path.join(ROOT, urlPath));
     if (!filePath.startsWith(ROOT)) { res.writeHead(403); return res.end('Forbidden'); }
     fs.stat(filePath, (err, st) => {
@@ -47,11 +71,18 @@ const server = http.createServer((req, res) => {
       const ext = path.extname(filePath).toLowerCase();
       const headers = {
         'Content-Type': MIME[ext] || 'application/octet-stream',
-        'Cache-Control': 'no-store',
+        'Cache-Control': 'no-cache',
         'Access-Control-Allow-Origin': '*',
+        'Vary': 'Accept-Encoding',
+        'ETag': '"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"',
       };
       const gzip = COMPRESSIBLE.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
       if (gzip) headers['Content-Encoding'] = 'gzip';
+      if (req.headers['if-none-match'] === headers['ETag']) {
+        res.writeHead(304, headers); res.end();
+        console.log(`${new Date().toISOString()} ${req.method} ${urlPath} 304`);
+        return;
+      }
       if (req.method === 'HEAD') { res.writeHead(200, headers); return res.end(); }
       const send = (body) => { res.writeHead(200, headers); res.end(body); };
       if (gzip) {
@@ -71,7 +102,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`RETROBALL serving ${ROOT}`);
+  console.log(`RETROBALL serving ${ROOT}  build ${BUILD}`);
   console.log(`  local:  http://localhost:${PORT}`);
   console.log(`  (gzip on, no caching — Ctrl+C to stop)`);
 });
