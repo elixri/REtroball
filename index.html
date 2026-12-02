@@ -23,7 +23,7 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 #GM4HTML5_loadingscreen{display:none!important}
 
 /* ---- mod menu (based on retro-bowl-modded by Jaxson Bunch, MIT) ---- */
-#jax-open{
+#jax-open,#jax-lineup{
   position:fixed;top:12px;right:12px;z-index:10000;
   font-family:"Press Start 2P",monospace;font-size:11px;color:#fff;
   background:#1a4fd6;border:3px solid #fff;border-radius:6px;
@@ -31,6 +31,8 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
   transition:opacity .2s ease,visibility 0s linear 0s
 }
 #jax-open.hidden{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s ease,visibility 0s linear .2s}
+#jax-lineup{right:152px;background:#0b6b2e}
+#jax-open.hidden ~ #jax-lineup{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s ease,visibility 0s linear .2s}
 #jax-dimmer{
   position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);
   opacity:0;visibility:hidden;pointer-events:none;
@@ -103,34 +105,37 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
   border:2px solid #fff;border-radius:6px;padding:7px 6px;cursor:pointer;flex-shrink:0
 }
 .snaplist .row button:active{background:#0f2f8f}
-/* lineup / depth chart board */
-.ltabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 8px}
-.ltabs button{
-  font-family:"Press Start 2P",monospace;font-size:8px;color:#fff;background:#163db0;
-  border:2px solid rgba(255,255,255,.6);border-radius:5px;padding:6px 7px;cursor:pointer
-}
-.ltabs button.on{background:#fff;color:#0b1a4a;border-color:#fff}
-.ltabs button:active{background:#0f2f8f}
-.lrow{margin:0 0 6px}
-.lrow .cap{font-size:7px;color:#cfe0ff;letter-spacing:.5px;margin:0 0 4px}
-.lchips{display:flex;flex-wrap:wrap;gap:5px}
+/* lineup board: one row per position, ON THE FIELD / NOT PLAYING */
+.lsec{font-size:8px;color:#cfe0ff;letter-spacing:.5px;margin:10px 0 6px;padding-bottom:3px;border-bottom:1px dashed rgba(255,255,255,.3)}
+.lsec:first-child{margin-top:2px}
+.lrow{display:flex;gap:6px;align-items:flex-start;margin:0 0 6px}
+.lpos{width:22px;flex-shrink:0;font-size:8px;color:#ffe14d;padding-top:9px}
+.lchips{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0}
+.none{font-size:8px;color:#9fe3ff;padding-top:8px}
 .chip{
-  display:flex;flex-direction:column;align-items:center;gap:3px;min-width:74px;max-width:118px;
+  display:flex;flex-direction:column;align-items:center;gap:3px;min-width:78px;max-width:118px;
   background:#163db0;border:2px solid #fff;border-radius:6px;padding:6px 6px 5px;cursor:pointer;
   font-family:"Press Start 2P",monospace;color:#fff;text-align:center
 }
 .chip .nm{font-size:7px;line-height:1.5;max-width:106px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip .st{font-size:7px;color:#cfe0ff;display:flex;gap:6px}
 .chip .st b{color:#fff;font-weight:normal}
-.chip.bench{background:#0f2470;border-color:rgba(255,255,255,.45)}
+.chip small{font-size:6px;color:#ffe14d}
+.chip.out{background:#0f2470;border-color:rgba(255,255,255,.45)}
 .chip.sel{background:#1a4fd6;border-color:#ffe14d;box-shadow:0 0 0 2px #ffe14d}
-.chip.inj{opacity:.75}
+.chip.dim{opacity:.4}
+.chip.inj{opacity:.85}
 .chip.inj .st b{color:#ff8a8a}
 .chip:active{background:#0f2f8f}
-.chip small{font-size:6px;color:#ffe14d}
+.lreset{
+  flex-shrink:0;width:26px;height:26px;margin-top:4px;font-family:"Press Start 2P",monospace;font-size:11px;line-height:1;
+  color:#fff;background:#163db0;border:2px solid rgba(255,255,255,.6);border-radius:5px;cursor:pointer
+}
+.lreset:active{background:#0f2f8f}
 #jax-panel button,#jax-panel label{user-select:text;-webkit-user-select:text}
 @media (max-width:520px){
   #jax-open{top:8px;right:8px;font-size:9px;padding:10px 11px}
+  #jax-lineup{right:122px}
   #jax-panel{top:8px;right:8px;bottom:8px;width:calc(100vw - 16px)}
 }
 #jax-boot{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9000;width:min(460px,92vw);
@@ -180,6 +185,7 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 <div id="jax-dimmer"></div>
 <button id="jax-fs" type="button" tabindex="-1" title="Fullscreen (F)">⛶</button>
 <button id="jax-open" type="button" tabindex="-1">MOD MENU</button>
+<button id="jax-lineup" type="button" tabindex="-1" title="Who is playing: pick your starters">LINEUP</button>
 
 <div id="jax-panel">
   <div id="jax-head">
@@ -191,14 +197,10 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
     <div id="jax-mods"></div>
 
     <div class="sec" id="lineup-sec">
-      <label>LINEUP / DEPTH CHART <span class="meta" id="lineup-meta"></span></label>
-      <div id="lineup-tabs" class="ltabs"></div>
+      <label>LINEUP · WHO IS PLAYING <span class="meta" id="lineup-meta"></span></label>
       <div id="lineup-board"></div>
       <div id="lineup-hint" class="meta" style="margin-top:6px"></div>
-      <div class="two">
-        <button type="button" id="lineup-reset" tabindex="-1" title="Remove all manual picks for this position">RESET POS</button>
-        <button type="button" id="lineup-reset-all" tabindex="-1" title="Remove every manual pick">RESET ALL</button>
-      </div>
+      <button class="fullbtn" type="button" id="lineup-reset-all" tabindex="-1" style="margin-top:8px" title="Remove every manual pick: the best-rated players start again">RESET ALL TO AUTO ORDER</button>
     </div>
 
     <div class="sec">

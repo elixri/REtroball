@@ -38,10 +38,11 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 - **MOD MENU** button (top-right) opens the panel, **X** closes it, **/** hides/shows everything.
 - Toggles take effect immediately. Save edits (credits, salary cap, fans, roster, draft picks,
   facilities) are written to the save and show after **RELOAD GAME**.
-- **LINEUP / DEPTH CHART** (top of the panel): pick your starters per position before a game. Tap a
-  bench player to move him into the lineup, tap one starter and then another to swap their slots,
-  RESET POS / RESET ALL to go back to the game's own best-rated order. Takes effect at the next
-  play (incl. the opening kickoff) and is saved with your game.
+- **LINEUP** button (top-right, next to MOD MENU) opens the panel on the **LINEUP · WHO IS PLAYING** board:
+  one row per position, ON THE FIELD on top and NOT PLAYING below. Tap a benched player to put him on
+  the field, tap a starter first to choose who he replaces, tap two starters to swap their slots.
+  ↺ on a row (or RESET ALL) goes back to the game's own best-rated order. Takes effect at the next
+  play (incl. the opening kickoff) and is saved with your game — positions never change, only who starts.
 - First launch asks whether to load `saves/starter.json` (max credits / facilities / full roster).
 
 ### Features
@@ -51,7 +52,7 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 | Gameplay cheats: FG aimbot, no tackles, no interceptions | **Mod registry** — add a mod in one place (`MOD_CATEGORIES` in `mod-menu.js`) |
 | Player cheats: no fumbles / injuries, infinite throw range & stamina, auto stiff-arm, speed ×1–3 | **Mod profiles** — save / load / delete named sets of toggles |
 | Utilities: freeze clock, unlimited downs, give TD, win game | **Max key players** — raise the 10/12-player roster cap (slider 10–16, rebuilds the four cap-checking scripts) · **Save snapshots** — up to 6 named backups of the save, one-click restore |
-| | **Lineup / depth chart** — FIFA-style starter picker: per position (QB/OL/TE/RB/WR/DL/LB/DB/K) tap a bench player to move him into the lineup, tap two starters to swap their slots, RESET POS / RESET ALL to go back to the game's auto (best-rated) order. Picks are stored on the players (saved with the game) and the engine puts your starters on the field at the next play. |
+| | **Lineup · who is playing** — the whole team on one board: every position in its own row, split into ON THE FIELD / NOT PLAYING (bench + injured). Tap a benched player to put him on the field, tap a starter first to choose who he replaces, tap two starters to swap slots. ↺ per row / RESET ALL return to the game's auto (best-rated) order. Picks are stored on the players (saved with the game) and the engine puts them on the field at the next play. |
 | Credits, salary cap, fans, morale, roster limit, draft picks, facilities editors | **Hook status line** — shows whether the game hooks attached |
 | Export / import all data as JSON, starter save | **Save data injection** — view / paste / copy / file-load the raw `[savegame]` INI, then INJECT + RELOAD (also accepts JSON exports and `.ini` files) |
 | | Rebranded panel, removed custom ticker text |
