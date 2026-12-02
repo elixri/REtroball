@@ -101,6 +101,7 @@
     installSpeedPatch();
     applyKeyPlayerCap(gameplayMods.keyPlayerCap);
     installLineupPatch();
+    installRosterButtonHook();
     setStatus();
     setTimeout(hideBootWhenReady, 12000); /* fallback */
   }
@@ -508,10 +509,47 @@
     if (data.groups[posKey]) lineupReset(data.groups[posKey]);
     lineupCommit(posKey + " BACK TO AUTO ORDER (BEST RATED START).");
   }
+  /* Standalone menu: opened by the game's own ROSTER button (see installRosterButtonHook) or from the mod menu. */
+  function openLineup() {
+    retagBackups(); /* same thing the roster screen does on open, so the board shows the real starters */
+    renderLineup();
+    var el = document.getElementById("jax-lu"), dim = document.getElementById("jax-lu-dimmer");
+    if (el) el.classList.add("open");
+    if (dim) dim.classList.add("visible");
+    setGamePaused(true);
+  }
+  function closeLineup() {
+    var el = document.getElementById("jax-lu"), dim = document.getElementById("jax-lu-dimmer");
+    if (el) el.classList.remove("open");
+    if (dim) dim.classList.remove("visible");
+    lineupSel = null;
+    if (!panel.classList.contains("open")) setGamePaused(false);
+  }
+  /* btn_click_Roster (_NT) is the click script of the hub's ROSTER button; the button instance binds it at
+     creation (obj create: self.btn_click_Roster = method(self, _NT)), and the hub is always (re)created after
+     the title screen, i.e. after boot. Replace the global (and the script registry entry) so the button runs
+     our wrapper: the original still opens the roster screen, then the lineup menu slides in on top. */
+  function installRosterButtonHook() {
+    if (window.__jaxRosterHook || typeof window._NT !== "function") return false;
+    var orig = window._NT;
+    var wrapped = function () {
+      var r = orig.apply(this, arguments);
+      try { setTimeout(openLineup, 80); } catch (e) {}
+      return r;
+    };
+    wrapped.__jaxRosterHooked = true;
+    if (!swapGlobalScript("_NT", orig, wrapped)) return false;
+    window.__jaxRosterHook = true;
+    return true;
+  }
   function bindLineupUI() {
     var ra = document.getElementById("lineup-reset-all");
     if (ra) ra.onclick = lineupResetAll;
-    retagBackups();
+    var open = document.getElementById("a-lineup");
+    if (open) open.onclick = function (e) { e.preventDefault(); e.stopPropagation(); openLineup(); };
+    ["jax-lu-x", "jax-lu-done", "jax-lu-dimmer"].forEach(function (id) {
+      var b = document.getElementById(id); if (b) b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); closeLineup(); };
+    });
     renderLineup();
   }
 
@@ -911,8 +949,6 @@
   function openMenu() {
     uiState = 2;
     sdRefresh();
-    retagBackups(); /* same thing the roster screen does on open, so the board shows the real starters */
-    renderLineup();
     panel.classList.add("open");
     dimmer.classList.add("visible");
     openBtn.classList.add("hidden");
@@ -932,6 +968,8 @@
   }
 
   function cycleSlashUI() {
+    var lu = document.getElementById("jax-lu");
+    if (lu && lu.classList.contains("open")) { closeLineup(); return; }
     if (uiState === 0) {
       openBtn.classList.add("hidden");
       panel.classList.remove("open");
@@ -1272,8 +1310,6 @@
     openMenu();
   };
   document.getElementById("jax-x").onclick = function () { closeMenu(); };
-  var lineupBtn = document.getElementById("jax-lineup");
-  if (lineupBtn) lineupBtn.onclick = function (e) { e.preventDefault(); e.stopPropagation(); openMenu(); };
   bindLineupUI();
 
   panel.addEventListener("keydown", function (e) {
