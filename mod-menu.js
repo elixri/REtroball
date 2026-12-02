@@ -100,6 +100,7 @@
     installGameplayHooks();
     installSpeedPatch();
     applyKeyPlayerCap(gameplayMods.keyPlayerCap);
+    installLineupPatch();
     setStatus();
     setTimeout(hideBootWhenReady, 12000); /* fallback */
   }
@@ -162,6 +163,320 @@
     return n;
   }
   window.__jaxApplyKeyPlayerCap = applyKeyPlayerCap; /* exposed for tests/debugging */
+
+  /* ------------------------------------------------------------------ *
+   *  LINEUP / DEPTH CHART (FIFA-style starter picker)
+   *  How the game picks who is on the field (Plus runtime):
+   *   - s_tag_backups (_VW1) sorts the roster with _Y41(team, self, roster, 3) and walks it in
+   *     order, tagging everyone past the per-position limit as "backup". Mode 3 sorts by
+   *     position, then overall rating, so the best-rated players become the starters.
+   *   - every play setup (s_set_up_kickoff -> _3h1) asks _tx1(position, n) for the n-th healthy
+   *     non-backup player at that position, again in roster order. So roster order = depth chart.
+   *  This mod lets you override the order: a player you pick gets a "jax_depth" number (1 = first
+   *  at his position, 2 = second, ...). We wrap _Y41 so that, for mode 3 only, flagged players are
+   *  moved to the front of their position group (in jax_depth order) after the game's own sort.
+   *  The engine then tags them as starters and puts them on the field by itself. The flag lives
+   *  on the player struct, which the game saves wholesale (ds_map_write), so it survives saves.
+   * ------------------------------------------------------------------ */
+  var LINEUP_POS = ["QB", "OL", "TE", "RB", "WR", "DL", "LB", "DB", "K", "K", "?"];
+  var lineupOriginalY41 = null;
+  function gmGet(arr, i) { return window._4n(arr, i); }
+  function gmLen(arr) { return window._1n(arr); }
+  function pget(p, key) { try { return window._5n(p, key); } catch (e) { return undefined; } }
+  function pset(p, key, v) { try { window._yn(p, key, v); } catch (e) {} }
+  var LINEUP_UNSET = -1; /* depth numbers start at 1; -1 (or missing) = no manual pick. We never store
+                            undefined so the saved struct always holds plain numbers. */
+  function depthOf(p) {
+    if (!p || typeof p !== "number") return Infinity;
+    var d = pget(p, "jax_depth");
+    if (typeof d !== "number" || !isFinite(d) || d < 1) return Infinity;
+    if ((pget(p, "condition") || 0) < 0) return Infinity; /* injured: keep the game's own order */
+    return d;
+  }
+  function posOf(p) { var v = pget(p, "position"); return typeof v === "number" ? v : -1; }
+  /* Stable reorder: flagged players (by jax_depth) first inside their position group. */
+  function lineupReorder(handle) {
+    var n = gmLen(handle), items = [], i, groups = [], res = [], g, flagged, rest, k;
+    for (i = 0; i < n; i++) items.push(gmGet(handle, i));
+    for (i = 0; i < items.length; i++) {
+      var pos = posOf(items[i]);
+      g = groups.length ? groups[groups.length - 1] : null;
+      if (!g || g.pos !== pos) { g = { pos: pos, items: [] }; groups.push(g); }
+      g.items.push(items[i]);
+    }
+    for (k = 0; k < groups.length; k++) {
+      g = groups[k];
+      flagged = g.items.filter(function (p) { return depthOf(p) !== Infinity; });
+      flagged.sort(function (a, b) { return depthOf(a) - depthOf(b); });
+      rest = g.items.filter(function (p) { return depthOf(p) === Infinity; });
+      for (i = 0; i < flagged.length; i++) res.push(flagged[i]);
+      for (i = 0; i < rest.length; i++) res.push(rest[i]);
+    }
+    var out = window._By();
+    for (i = 0; i < res.length; i++) window._Or(out, res[i]);
+    return out;
+  }
+  function installLineupPatch() {
+    if (window.__jaxLineupPatch || typeof window._Y41 !== "function") return false;
+    if (!lineupOriginalY41) lineupOriginalY41 = window._Y41;
+    var orig = lineupOriginalY41;
+    var wrapped = function (_dm, _em, arr, mode) {
+      var out = orig.apply(this, arguments);
+      if (mode !== 3 || typeof out !== "number") return out; /* GM array handle 0 is valid but falsy */
+      try { return lineupReorder(out); } catch (e) { return out; }
+    };
+    wrapped.__jaxLineupWrapped = true;
+    swapGlobalScript("_Y41", orig, wrapped);
+    installSlotPickerPatch();
+    window.__jaxLineupPatch = true;
+    return true;
+  }
+  function swapGlobalScript(name, prev, next) {
+    var registry = (window._W && window._W._rx2) || null;
+    if (registry) { for (var j = 0; j < registry.length; j++) { if (registry[j] === prev || registry[j] === next) registry[j] = next; } }
+    try { window[name] = next; } catch (e) { return false; }
+    return true;
+  }
+  /* _tx1(position, n) = "n-th healthy non-backup player at position, in roster order". The match setup
+     (_48) re-sorts the roster by salary after tagging, so roster order is not the depth chart there.
+     Wrap _tx1 so manual picks (jax_depth) come first; without picks it defers to the original. */
+  var lineupOriginalTx1 = null;
+  function installSlotPickerPatch() {
+    if (lineupOriginalTx1 || typeof window._tx1 !== "function") return false;
+    lineupOriginalTx1 = window._tx1;
+    var orig = lineupOriginalTx1;
+    var wrapped = function (_dm, _em, pos, n) {
+      var picked = lineupSlot(pos, n);
+      if (picked !== null) return picked;
+      return orig.apply(this, arguments);
+    };
+    wrapped.__jaxLineupWrapped = true;
+    return swapGlobalScript("_tx1", orig, wrapped);
+  }
+  /* Depth-ordered eligible list for one position, or null when nobody in it carries a manual pick. */
+  function lineupEligible(pos) {
+    var list = window._Qm(92), eligible = [], any = false;
+    if (!list) return null;
+    eachList(list, function (team) {
+      if (!team || team._sp === undefined || team._sp === null) return;
+      var roster = team._sp;
+      for (var i = 0; i < gmLen(roster); i++) {
+        var p = gmGet(roster, i);
+        if (typeof p !== "number") continue;
+        if (posOf(p) !== pos) continue;
+        if (pget(p, "backup")) continue;
+        if ((pget(p, "condition") || 0) < 0) continue;
+        if (typeof window._Fo === "function" && window._Fo(team, null, p)) continue;
+        if (depthOf(p) !== Infinity) any = true;
+        eligible.push(p);
+      }
+    });
+    if (!any) return null;
+    eligible.sort(function (a, b) { /* stable: flagged by depth, unflagged keep roster order */
+      var da = depthOf(a), db = depthOf(b);
+      if (da === Infinity && db === Infinity) return 0;
+      if (da === Infinity) return 1;
+      if (db === Infinity) return -1;
+      return da - db;
+    });
+    return eligible;
+  }
+  function lineupSlot(pos, n) {
+    if (typeof pos !== "number" || typeof n !== "number") return null;
+    try {
+      var eligible = lineupEligible(pos);
+      if (!eligible) return null;
+      return eligible[n - 1] !== undefined ? eligible[n - 1] : -4;
+    } catch (e) { return null; }
+  }
+  /* The game's own starter tagging (s_tag_backups), run on demand so the roster screen and the next
+     play agree. The script only uses self for debug announces; pass the controller when we have one. */
+  function retagBackups() {
+    if (typeof window._VW1 !== "function") return false;
+    var self = null; try { self = activeController(); } catch (e) { self = null; }
+    try { window._VW1(self, null); return true; } catch (e) { return false; }
+  }
+  function userTeamContext() {
+    if (typeof window._Qm !== "function") return null;
+    var list, found = null;
+    try { list = window._Qm(92); } catch (e) { return null; } /* instance pool not initialised yet */
+    eachList(list, function (t) { if (!found && t && t._sp !== undefined && t._sp !== null) found = t; });
+    return found;
+  }
+  function userTeamName(ctx) {
+    var t = ctx && ctx._7q;
+    var n = t ? pget(t, "name") : "";
+    var c = t ? pget(t, "conference") : "";
+    return (n || "YOUR TEAM") + (c ? " (" + c + ")" : "");
+  }
+  function playerLabel(p) {
+    var f = pget(p, "fname"), l = pget(p, "lname");
+    return ((f || "?") + " " + (l || "")).trim().toUpperCase();
+  }
+  function playerRating(p) {
+    var ctx = userTeamContext();
+    try { if (ctx && typeof window._tq === "function") { var r = window._tq(ctx, null, p); if (typeof r === "number") return Math.round(r * 10) / 10; } } catch (e) {}
+    return null;
+  }
+  /* Depth-chart view of the roster: groups[pos] = { starters:[], bench:[] } in roster order. */
+  function lineupGroups() {
+    var ctx = userTeamContext();
+    var groups = {};
+    if (!ctx || typeof window._1n !== "function" || typeof window._4n !== "function") return { ctx: null, groups: groups };
+    var roster = ctx._sp, n = gmLen(roster), i;
+    for (i = 0; i < n; i++) {
+      var p = gmGet(roster, i);
+      if (typeof p !== "number") continue;
+      var pos = posOf(p);
+      if (pos < 0 || pos > 9) continue;
+      var key = pos === 8 || pos === 9 ? "K" : LINEUP_POS[pos];
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(p);
+    }
+    return { ctx: ctx, groups: groups };
+  }
+  function starterCount(list) {
+    var c = 0;
+    for (var i = 0; i < list.length; i++) if (!pget(list[i], "backup")) c++;
+    return c;
+  }
+  /* Freeze the group's current order into explicit jax_depth values (1 = first). After this the
+     order no longer depends on ratings, so swaps are exact and survive roster screen re-sorts. */
+  function lineupMaterialise(list) {
+    for (var i = 0; i < list.length; i++) if (typeof list[i] === "number") pset(list[i], "jax_depth", i + 1);
+  }
+  /* Swap two players of the same position group (list is in current depth-chart order). */
+  function lineupSwap(list, aIdx, bIdx) {
+    if (aIdx === bIdx || aIdx < 0 || bIdx < 0 || aIdx >= list.length || bIdx >= list.length) return false;
+    lineupMaterialise(list);
+    var a = list[aIdx], b = list[bIdx];
+    var da = pget(a, "jax_depth"), db = pget(b, "jax_depth");
+    pset(a, "jax_depth", db); pset(b, "jax_depth", da);
+    return true;
+  }
+  /* Move a player to the bottom of his group (list is in current depth-chart order). */
+  function lineupDemote(list, idx) {
+    if (idx < 0 || idx >= list.length) return false;
+    lineupMaterialise(list);
+    for (var i = idx + 1; i < list.length; i++) pset(list[i], "jax_depth", i); /* players below move up one slot */
+    pset(list[idx], "jax_depth", list.length);
+    return true;
+  }
+  function lineupReset(list) {
+    for (var i = 0; i < list.length; i++) if (typeof list[i] === "number") pset(list[i], "jax_depth", LINEUP_UNSET);
+    return true;
+  }
+  function lineupPromote(list, idx) { /* move a player up one slot */
+    if (idx <= 0 || idx >= list.length) return false;
+    return lineupSwap(list, idx, idx - 1);
+  }
+  window.__jaxLineup = { groups: lineupGroups, swap: lineupSwap, demote: lineupDemote, reset: lineupReset, promote: lineupPromote, retag: retagBackups, install: installLineupPatch, reorder: lineupReorder, depthOf: depthOf, materialise: lineupMaterialise, render: renderLineup };
+
+  /* ---- lineup board UI ---- */
+  var lineupTab = "QB", lineupSel = null; /* selection = {row:'starters'|'bench', idx:n} */
+  function lineupChip(p, row, idx, starters) {
+    var chip = document.createElement("button");
+    chip.type = "button"; chip.tabIndex = -1;
+    chip.className = "chip" + (row === "bench" ? " bench" : "") + ((pget(p, "condition") || 0) < 0 ? " inj" : "");
+    if (lineupSel && lineupSel.row === row && lineupSel.idx === idx) chip.className += " sel";
+    var nm = document.createElement("div"); nm.className = "nm"; nm.textContent = playerLabel(p);
+    var st = document.createElement("div"); st.className = "st";
+    var ovr = document.createElement("span"); ovr.innerHTML = "OVR <b></b>"; ovr.querySelector("b").textContent = String(playerRating(p) === null ? "-" : playerRating(p));
+    var cond = document.createElement("span"); var c = pget(p, "condition");
+    cond.innerHTML = "<b></b>"; cond.querySelector("b").textContent = (typeof c === "number" && c < 0) ? "INJ" : ("C " + (typeof c === "number" ? Math.round(c * 100) + "%" : "-"));
+    st.appendChild(ovr); st.appendChild(cond);
+    chip.appendChild(nm); chip.appendChild(st);
+    var tag = document.createElement("small");
+    var dp = depthOf(p);
+    tag.textContent = dp !== Infinity ? (dp <= starters ? "STARTER · D" + dp : "BENCH · D" + dp) : (row === "bench" ? "BENCH" : "STARTER");
+    chip.appendChild(tag);
+    chip.title = row === "bench" ? "Tap: move into the lineup (takes the last starter slot). Or tap a starter first, then this player to replace him." : "Tap: select, then tap another starter to swap slots or a bench player to replace you.";
+    chip.onclick = function () { lineupTap(row, idx); };
+    return chip;
+  }
+  function lineupRow(cap, list, row, starters) {
+    var wrap = document.createElement("div"); wrap.className = "lrow";
+    var c = document.createElement("div"); c.className = "cap"; c.textContent = cap;
+    var chips = document.createElement("div"); chips.className = "lchips";
+    if (!list.length) { var none = document.createElement("div"); none.className = "cap"; none.style.color = "#9fe3ff"; none.textContent = row === "bench" ? "NONE" : "NO PLAYERS"; chips.appendChild(none); }
+    for (var i = 0; i < list.length; i++) chips.appendChild(lineupChip(list[i], row, i, starters));
+    wrap.appendChild(c); wrap.appendChild(chips);
+    return wrap;
+  }
+  function renderLineup() {
+    var tabs = document.getElementById("lineup-tabs"), board = document.getElementById("lineup-board"), meta = document.getElementById("lineup-meta"), hint = document.getElementById("lineup-hint");
+    if (!tabs || !board) return;
+    tabs.innerHTML = ""; board.innerHTML = "";
+    var data = lineupGroups();
+    if (!data.ctx) { meta.textContent = ""; board.innerHTML = '<div class="cap" style="color:#9fe3ff">START OR LOAD A GAME FIRST</div>'; return; }
+    var keys = Object.keys(data.groups);
+    if (!keys.length) { meta.textContent = userTeamName(data.ctx); board.innerHTML = '<div class="cap" style="color:#9fe3ff">NO ROSTER YET</div>'; return; }
+    if (keys.indexOf(lineupTab) < 0) lineupTab = keys[0];
+    keys.forEach(function (k) {
+      var b = document.createElement("button"); b.type = "button"; b.tabIndex = -1; b.textContent = k;
+      if (k === lineupTab) b.className = "on";
+      b.onclick = function () { lineupTab = k; lineupSel = null; renderLineup(); };
+      tabs.appendChild(b);
+    });
+    var list = data.groups[lineupTab], starters = [], bench = [];
+    for (var i = 0; i < list.length; i++) (pget(list[i], "backup") ? bench : starters).push(list[i]);
+    meta.textContent = userTeamName(data.ctx) + "  ·  " + starters.length + " STARTERS";
+    board.appendChild(lineupRow("STARTERS (ON THE FIELD)", starters, "starters", starters.length));
+    board.appendChild(lineupRow("BENCH", bench, "bench", starters.length));
+    var manual = 0; keys.forEach(function (k) { data.groups[k].forEach(function (p) { if (depthOf(p) !== Infinity) manual++; }); });
+    hint.textContent = (manual ? manual + " SLOT(S) SET BY YOU · " : "AUTO: THE BEST-RATED PLAYERS START. ") + "D# = DEPTH SLOT, C = CONDITION · THE GAME PUTS THESE STARTERS ON THE FIELD AT THE NEXT PLAY.";
+  }
+  function lineupCommit(msg) {
+    retagBackups();
+    lineupSel = null;
+    renderLineup();
+    var hint = document.getElementById("lineup-hint");
+    if (hint && msg) hint.textContent = msg;
+  }
+  function lineupTap(row, idx) {
+    var data = lineupGroups();
+    if (!data.ctx) return;
+    var list = data.groups[lineupTab]; if (!list) return;
+    var starters = [], bench = [];
+    for (var i = 0; i < list.length; i++) (pget(list[i], "backup") ? bench : starters).push(list[i]);
+    if (row === "bench") {
+      var target = bench[idx];
+      if (lineupSel && lineupSel.row === "starters") {
+        var s = starters[lineupSel.idx];
+        if (lineupSwap(list, list.indexOf(s), list.indexOf(target))) { lineupCommit(playerLabel(target) + " REPLACES " + playerLabel(s) + " AT " + lineupTab + "."); return; }
+      } else if (lineupSel && lineupSel.row === "bench") {
+        if (lineupSel.idx === idx) { lineupSel = null; renderLineup(); return; }
+        lineupSel = { row: "bench", idx: idx }; renderLineup(); return;
+      }
+      if (!starters.length) return;
+      var last = starters[starters.length - 1];
+      if (lineupSwap(list, list.indexOf(last), list.indexOf(target))) lineupCommit(playerLabel(target) + " IS NOW THE LAST " + lineupTab + " STARTER.");
+      return;
+    }
+    /* starters row */
+    if (lineupSel && lineupSel.row === "starters" && lineupSel.idx !== idx) {
+      var a = starters[lineupSel.idx], b = starters[idx];
+      if (lineupSwap(list, list.indexOf(a), list.indexOf(b))) { lineupCommit(playerLabel(b) + " MOVED ABOVE " + playerLabel(a) + "."); return; }
+    }
+    lineupSel = (lineupSel && lineupSel.row === "starters" && lineupSel.idx === idx) ? null : { row: "starters", idx: idx };
+    renderLineup();
+  }
+  function lineupResetAll() {
+    var data = lineupGroups();
+    Object.keys(data.groups).forEach(function (k) { lineupReset(data.groups[k]); });
+    lineupCommit("ALL MANUAL PICKS REMOVED · BACK TO THE GAME'S AUTO DEPTH CHART.");
+  }
+  function lineupResetPos() {
+    var data = lineupGroups();
+    if (data.groups[lineupTab]) lineupReset(data.groups[lineupTab]);
+    lineupCommit(lineupTab + " RESET · THE BEST-RATED " + lineupTab + "S START AGAIN.");
+  }
+  function bindLineupUI() {
+    var r = document.getElementById("lineup-reset"), ra = document.getElementById("lineup-reset-all");
+    if (r) r.onclick = lineupResetPos;
+    if (ra) ra.onclick = lineupResetAll;
+    renderLineup();
+  }
 
   /* Player-speed patch (from the original project; it was appended to the game bundle there and
      never ran because of a stray identifier before it). Wraps the runtime's per-frame step. */
@@ -558,6 +873,7 @@
   function openMenu() {
     uiState = 2;
     sdRefresh();
+    renderLineup();
     panel.classList.add("open");
     dimmer.classList.add("visible");
     openBtn.classList.add("hidden");
@@ -917,6 +1233,7 @@
     openMenu();
   };
   document.getElementById("jax-x").onclick = function () { closeMenu(); };
+  bindLineupUI();
 
   panel.addEventListener("keydown", function (e) {
     e.stopPropagation();
