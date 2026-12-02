@@ -179,7 +179,12 @@
    *  The engine then tags them as starters and puts them on the field by itself. The flag lives
    *  on the player struct, which the game saves wholesale (ds_map_write), so it survives saves.
    * ------------------------------------------------------------------ */
-  var LINEUP_POS = ["QB", "OL", "TE", "RB", "WR", "DL", "LB", "DB", "KP", "K", "?"]; /* the game's own short labels: 8 = KP (kick placer), 9 = K (kicker) */
+  /* Position numbers exactly as the Plus runtime stores them on the player struct ("position"). Verified in
+     three places of the game's code: scr_position_name (_Du), the roster-limit switch and s_tag_backups /
+     the match formation code (_tx1(position, n) picks):
+       1 QB · 2 RB · 3 TE · 4 WR · 5 OL · 6 DL · 7 LB · 8 CB · 9 SF · 10 K · 11 KP      (0 = none, 100+ = staff)
+     The game shows CB and SF both as "DB"; they are different on-field spots (corners wide, safeties deep). */
+  var LINEUP_POS = ["?", "QB", "RB", "TE", "WR", "OL", "DL", "LB", "CB", "SF", "K", "KP"];
   var lineupOriginalY41 = null;
   function gmGet(arr, i) { return window._4n(arr, i); }
   function gmLen(arr) { return window._1n(arr); }
@@ -195,15 +200,12 @@
     return d;
   }
   function posOf(p) { var v = pget(p, "position"); return typeof v === "number" ? v : -1; }
-  /* s_tag_backups counts starters per GROUP with clamp(position,1,10): QB(0) and OL(1) land in the same
-     counter, KP(8)/KK(9) share one. So the depth chart that matters is per group, and a flagged OL can take
-     the spot of a second QB. Positions sort ascending, so group members are contiguous in the roster. */
-  function cgOf(pos) {
-    if (pos === 0 || pos === 1) return "Q";
-    if (pos === 8 || pos === 9) return "K";
-    return pos === 2 ? "T" : pos === 3 ? "R" : pos === 4 ? "W" : pos === 5 ? "D" : pos === 6 ? "L" : pos === 7 ? "B" : "X";
-  }
-  var CG_NAME = { Q: "QB/OL", T: "TE", R: "RB", W: "WR", D: "DL", L: "LB", B: "DB", K: "K", X: "?" };
+  /* s_tag_backups counts starters per position with clamp(position,1,10) (only KP(11) folds into the K(10)
+     counter) and the match code asks _tx1(position, n) for an exact position, so the depth chart is per
+     position: one group per position, a QB never takes an OL's spot. Positions sort ascending in the roster,
+     so every group is contiguous there. */
+  function cgOf(pos) { return pos >= 1 && pos <= 11 ? LINEUP_POS[pos] : "X"; }
+  var CG_NAME = { QB: "QB", RB: "RB", TE: "TE", WR: "WR", OL: "OL", DL: "DL", LB: "LB", CB: "CB", SF: "SF", K: "K", KP: "KP", X: "?" };
   /* Stable reorder: flagged players (by jax_depth) first inside their starter group. */
   function lineupReorder(handle) {
     var n = gmLen(handle), items = [], i, groups = [], res = [], g, flagged, rest, k;
@@ -338,7 +340,7 @@
       var p = gmGet(roster, i);
       if (typeof p !== "number") continue;
       var pos = posOf(p);
-      if (pos < 0 || pos > 9) continue;
+      if (pos < 1 || pos > 11) continue;
       var key = LINEUP_POS[pos];
       if (!groups[key]) groups[key] = [];
       groups[key].push(p);
@@ -383,14 +385,16 @@
   window.__jaxLineup = { groups: lineupGroups, cgOf: cgOf, swap: lineupSwap, demote: lineupDemote, reset: lineupReset, promote: lineupPromote, retag: retagBackups, install: installLineupPatch, reorder: lineupReorder, depthOf: depthOf, materialise: lineupMaterialise, render: renderLineup };
 
   /* ---- lineup field UI: starters standing in formation on a pitch, bench below, tap to swap ---- */
-  /* Board order = the game's own roster order (position number ascending), laid out as a top-down formation
-     with the offense on the left facing right, exactly like a match: RB behind QB, then the line at the LOS;
-     DL on the line, LB behind, DB deeper; the kickers (K / KP) come last, as on the game's roster screen. */
-  var LINEUP_ORDER = ["QB", "OL", "TE", "RB", "WR", "DL", "LB", "DB", "K", "KP"];
-  var POS_NUM = { QB: 0, OL: 1, TE: 2, RB: 3, WR: 4, DL: 5, LB: 6, DB: 7, KP: 8, K: 9 };
-  var SIDE = { QB: "off", OL: "off", TE: "off", RB: "off", WR: "off", DL: "def", LB: "def", DB: "def", K: "st", KP: "st" };
-  var BENCH_KEY = { KP: "K" }; /* KP and K share one bench group (they are one starter group in the engine) */
-  var PITCH_COLUMNS = [["RB", ["RB"]], ["QB", ["QB"]], ["LINE (WR · TE · OL)", ["WR", "TE", "OL"]], ["DL", ["DL"]], ["LB", ["LB"]], ["DB", ["DB"]], ["K · KP", ["K", "KP"]]];
+  /* Board order = the game's own roster order (position number ascending: QB RB TE WR OL DL LB CB SF K KP),
+     laid out as a top-down formation with the offense on the left facing right, exactly like a match:
+     QB/RB behind, WR/TE and the OL at the line of scrimmage; DL on the line, LB behind, DB (CB · SF) deeper;
+     the kickers (K / KP) come last, as on the game's roster screen. A column title with several positions
+     is reduced to the ones that exist on the roster. */
+  var LINEUP_ORDER = ["QB", "RB", "TE", "WR", "OL", "DL", "LB", "CB", "SF", "K", "KP"];
+  var POS_NUM = { QB: 1, RB: 2, TE: 3, WR: 4, OL: 5, DL: 6, LB: 7, CB: 8, SF: 9, K: 10, KP: 11 };
+  var SIDE = { QB: "off", RB: "off", TE: "off", WR: "off", OL: "off", DL: "def", LB: "def", CB: "def", SF: "def", K: "st", KP: "st" };
+  var BENCH_KEY = {}; /* bench groups are per position (map a position onto another to merge them) */
+  var PITCH_COLUMNS = [["QB · RB", ["QB", "RB"]], ["WR · TE", ["WR", "TE"]], ["OL", ["OL"]], ["DL", ["DL"]], ["LB", ["LB"]], ["DB (CB · SF)", ["CB", "SF"]], ["K · KP", ["K", "KP"]]];
   var lineupSel = null; /* waiting for a partner: { kind:"slot"|"bench", pos:"WR", cg:"W", p:handle|null } */
   function isInjured(p) { return (pget(p, "condition") || 0) < 0; }
   /* Display order inside a position = the order the engine fills the slots: manual picks by depth, then roster order. */
@@ -630,9 +634,9 @@
     var field = document.createElement("div"); field.className = "field";
     var beforeLos = true;
     PITCH_COLUMNS.forEach(function (col) {
-      if (beforeLos && col[0] === "DL") { var los = document.createElement("div"); los.className = "los"; los.innerHTML = "<span>LOS</span>"; field.appendChild(los); beforeLos = false; }
-      var cap = col[0];
-      if (col[0] === "K · KP") cap = col[1].filter(function (k) { return data.groups[k] && data.groups[k].length; }).join(" · ") || "K"; /* only the kicking slots that exist */
+      if (beforeLos && col[1][0] === "DL") { var los = document.createElement("div"); los.className = "los"; los.innerHTML = "<span>LOS</span>"; field.appendChild(los); beforeLos = false; }
+      var present = col[1].filter(function (k) { return data.groups[k] && data.groups[k].length; });
+      var cap = present.length === 1 ? present[0] : col[0]; /* "K · KP" -> "K" when there is no KP, etc. */
       field.appendChild(fieldColumn(cap, col[1], data.groups));
     });
     var labO = document.createElement("div"); labO.className = "side off"; labO.textContent = "OFFENSE  →"; field.appendChild(labO);

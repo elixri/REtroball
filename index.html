@@ -138,7 +138,7 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
   #jax-lu .gbtn:hover,#jax-lu .gbtn:active{border-image-source:var(--imgBtnOn,none)}
 }
 #jax-lu-x{min-width:calc(var(--u) * 44);width:calc(var(--u) * 44);padding:0;font-size:calc(var(--u) * 10)}
-/* the pitch: starters in a top-down formation on the game's own field sprite — offense left (facing right, like a match), defense right */
+/* the pitch: starters in a top-down formation on the game's own field sprite — offense left (facing right, like a match): QB·RB | WR·TE | OL ║ LOS ║ DL | LB | DB | K·KP */
 .lsec{font-size:calc(var(--u) * 6);color:#cfe0ff;letter-spacing:calc(var(--u) * .5);padding:0 0 calc(var(--u) * 4);flex-shrink:0;text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358}
 .none{font-size:calc(var(--u) * 7);color:#9fe3ff;padding:calc(var(--u) * 8) 0;text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358}
 .field{
@@ -151,12 +151,12 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 .los span{position:absolute;top:calc(var(--u) * 2);left:50%;transform:translateX(-50%);font-size:calc(var(--u) * 5);color:#ffe14d;background:#163db0;padding:calc(var(--u) * 1) calc(var(--u) * 3);white-space:nowrap}
 .side{position:absolute;top:calc(var(--u) * 6);font-size:calc(var(--u) * 6);letter-spacing:calc(var(--u) * 1);color:#fff;text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #000}
 .side.off{left:calc(var(--u) * 12)}.side.def{right:calc(var(--u) * 12)}
-.fcol{position:relative;display:flex;flex-direction:column;flex-wrap:wrap;align-content:center;gap:calc(var(--u) * 3);min-width:calc(var(--u) * 118)}
+.fcol{position:relative;display:flex;flex-direction:column;flex-wrap:wrap;align-content:center;gap:calc(var(--u) * 3);min-width:calc(var(--u) * 106)}
 .fcol .cap{font-size:calc(var(--u) * 5);color:#ffe14d;text-align:center;letter-spacing:calc(var(--u) * .5);text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #000;line-height:1.5;flex-shrink:0}
 /* field card: the player's face + position/rating + name + condition bar, framed with the game's box sprite */
 .pcard{
   display:grid;grid-template-columns:calc(var(--u) * 34) 1fr;align-items:center;column-gap:calc(var(--u) * 4);
-  width:calc(var(--u) * 118);min-height:calc(var(--u) * 44);box-sizing:border-box;padding:calc(var(--u) * 3) calc(var(--u) * 5) calc(var(--u) * 3) calc(var(--u) * 3);
+  width:calc(var(--u) * 106);min-height:calc(var(--u) * 40);box-sizing:border-box;padding:calc(var(--u) * 2) calc(var(--u) * 5) calc(var(--u) * 2) calc(var(--u) * 2);
   color:#fff;cursor:pointer;flex-shrink:0;text-align:left;
   background:rgba(11,35,88,.92);border:calc(var(--u) * 4) solid #fff
 }
@@ -183,7 +183,7 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 }
 .pslot{
   display:flex;flex-direction:column;justify-content:center;gap:calc(var(--u) * 3);
-  width:calc(var(--u) * 118);min-height:calc(var(--u) * 44);box-sizing:border-box;padding:calc(var(--u) * 4) calc(var(--u) * 6);
+  width:calc(var(--u) * 106);min-height:calc(var(--u) * 40);box-sizing:border-box;padding:calc(var(--u) * 4) calc(var(--u) * 6);
   color:#fff;cursor:pointer;flex-shrink:0;text-align:center;
   background:rgba(11,35,88,.55);border:calc(var(--u) * 3) dashed rgba(255,255,255,.75)
 }
@@ -192,9 +192,9 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 .pcard.sel,.pslot.sel{outline:calc(var(--u) * 3) solid #ffe14d;outline-offset:calc(var(--u) * 1);background:#2a52d8}
 .pcard.cand,.pslot.cand{outline:calc(var(--u) * 3) solid #9fe3ff;outline-offset:calc(var(--u) * 1)}
 .pcard.dim,.pslot.dim{opacity:.4}
-/* bench: one framed group per starter group (QB/OL, TE, RB, WR, DL, LB, DB, K), compact rows (face + pos/ovr + name + condition) */
-.bench{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:calc(var(--u) * 5);flex-shrink:0}
-.bgrp{display:flex;flex-direction:column;gap:calc(var(--u) * 2);padding:calc(var(--u) * 4);box-sizing:border-box;min-width:0;background:rgba(11,35,88,.75);border:calc(var(--u) * 4) solid #fff}
+/* bench: one framed group per position (QB, RB, TE, WR, OL, DL, LB, CB, SF, K, KP), compact rows (face + pos/ovr + name + condition) */
+.bench{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 5);flex-shrink:0}
+.bgrp{display:flex;flex-direction:column;gap:calc(var(--u) * 2);padding:calc(var(--u) * 4);box-sizing:border-box;flex:1 1 calc(var(--u) * 100);min-width:calc(var(--u) * 100);background:rgba(11,35,88,.75);border:calc(var(--u) * 4) solid #fff}
 @supports (border-image:linear-gradient(#fff,#fff) 2 fill){
   #jax-lu .bgrp{border-color:rgba(11,35,88,.75);border-width:calc(var(--u) * 6);border-image:var(--imgBox,none) 3 fill / calc(var(--u) * 6) stretch}
 }
