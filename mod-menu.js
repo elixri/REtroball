@@ -738,7 +738,29 @@
     lineupCommit(CG_NAME[cg] + " BACK TO AUTO ORDER (BEST RATED START).");
   }
   /* Standalone menu: opened by the game's own ROSTER button (see installRosterButtonHook) or from the mod menu. */
-  function openLineup() {
+  var lineupOpenedFromRoster = false; /* true when the game's own ROSTER button opened us (its Roster screen is underneath) */
+  var GAME_ROSTER_ROOM = 25, HUB_ROOM = 14; /* rm_roster / rm_home */
+  function currentRoomId() {
+    try { if (window._Vo && typeof window._Vo._jx === "function") { var r = window._Vo._jx(); if (typeof r === "number") return r; } } catch (e) {}
+    return null;
+  }
+  /* GAME ROSTER: hand over to the game's own Roster screen (tap a player there for his details). When the game's
+     ROSTER button opened us that screen is already underneath, so we just get out of the way; opened from the mod
+     menu in the hub we go there exactly like the ROSTER button does (room_goto 25). Anywhere else (a match) the
+     game itself never leaves for the roster page, so we only say so. */
+  function lineupGoToGameRoster() {
+    var room = currentRoomId(), hint = document.getElementById("lineup-hint");
+    if (room !== null && room !== GAME_ROSTER_ROOM && room !== HUB_ROOM) {
+      if (hint) hint.textContent = "THE GAME'S ROSTER PAGE IS OPENED FROM THE HUB (MAIN MENU). DONE CLOSES THIS MENU.";
+      return false;
+    }
+    var needNav = room !== null ? room !== GAME_ROSTER_ROOM : !lineupOpenedFromRoster;
+    closeLineup();
+    if (needNav) { try { if (typeof window._in === "function") window._in(GAME_ROSTER_ROOM); } catch (e) {} }
+    return true;
+  }
+  function openLineup(fromRoster) {
+    lineupOpenedFromRoster = !!fromRoster;
     retagBackups(); /* same thing the roster screen does on open, so the board shows the real starters */
     renderLineup();
     var el = document.getElementById("jax-lu"), dim = document.getElementById("jax-lu-dimmer");
@@ -764,7 +786,7 @@
     var orig = window._NT;
     var wrapped = function () {
       var r = orig.apply(this, arguments);
-      try { setTimeout(openLineup, 80); } catch (e) {}
+      try { setTimeout(function () { openLineup(true); }, 80); } catch (e) {}
       return r;
     };
     wrapped.__jaxRosterHooked = true;
@@ -776,7 +798,9 @@
     var ra = document.getElementById("lineup-reset-all");
     if (ra) ra.onclick = lineupResetAll;
     var open = document.getElementById("a-lineup");
-    if (open) open.onclick = function (e) { e.preventDefault(); e.stopPropagation(); openLineup(); };
+    if (open) open.onclick = function (e) { e.preventDefault(); e.stopPropagation(); openLineup(false); };
+    var gr = document.getElementById("lineup-game-roster");
+    if (gr) gr.onclick = function (e) { e.preventDefault(); e.stopPropagation(); lineupGoToGameRoster(); };
     ["jax-lu-x", "jax-lu-done", "jax-lu-dimmer"].forEach(function (id) {
       var b = document.getElementById(id); if (b) b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); closeLineup(); };
     });
