@@ -7,7 +7,6 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>RETROBALL · Modded</title>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
-<link rel="preload" href="html5game/RetroBowl.js?v=__BUILD__" as="script">
 <style>
 html,body{margin:0;padding:0;background:#000;border:0;overflow:hidden}
 /* Stock GameMaker shell sizing: do NOT set canvas width/height here. The game scales the canvas
@@ -148,7 +147,7 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
   </canvas>
 </div>
 
-<div id="jax-boot" class="show loading"><div class="t">LOADING</div><div class="d">Downloading the game (~3 MB). First load in the hosted preview can take a few seconds</div><button type="button" id="jax-boot-close">DISMISS</button></div>
+<div id="jax-boot" class="show loading"><div class="t">LOADING</div><div class="d">Fetching the game (~3 MB: script, textures, sounds). First load takes a few seconds, later loads are cached</div><button type="button" id="jax-boot-close">DISMISS</button></div>
 <script>/* visible immediately, before the 5 MB game script arrives */</script>
 
 <div id="jax-dimmer"></div>
@@ -308,7 +307,29 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
   if (fsBtn) fsBtn.onclick = function (e) { e.stopPropagation(); toggleFullscreen(); };
 })();
 </script>
-<script src="html5game/RetroBowl.js?v=__BUILD__"></script>
+<script>
+/* The game runtime (~3 MB: script, textures, sounds) is fetched straight from a public CDN mirror
+   of the fan repo (jsDelivr, pinned to the exact commit the mod hooks were mapped against) instead of
+   through the hosted-preview proxy, which is far too slow for that many bytes. If the CDN is
+   unreachable it falls back to this server's copy. Append ?local to the URL to always use this server. */
+window.JAX_CDN = "https://cdn.jsdelivr.net/gh/8bitCAP/Retro-Bowl@c3e91e0ac791367d9b1bd4ede3a2ad686d1e3b1e/rb/html5game/";
+window.JAX_USE_CDN = !/[?&]local\b/.test(location.search);
+(function () {
+  var s = document.createElement("script");
+  if (window.JAX_USE_CDN) {
+    s.src = window.JAX_CDN + "RetroBowl.js";
+    s.onerror = function () {
+      window.JAX_USE_CDN = false;
+      var l = document.createElement("script");
+      l.src = "html5game/RetroBowl.js?v=__BUILD__";
+      document.head.appendChild(l);
+    };
+  } else {
+    s.src = "html5game/RetroBowl.js?v=__BUILD__";
+  }
+  document.head.appendChild(s);
+})();
+</script>
 <script src="mod-menu.js?v=__BUILD__"></script>
 </body>
 </html>

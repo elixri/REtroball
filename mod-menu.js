@@ -34,7 +34,7 @@
     ] }
   ];
 
-  var BOOT_TIMEOUT_MS = 15000;
+  var BOOT_TIMEOUT_MS = 20000;
   var bootWarned = false;
 
   var bootHidden = false;
@@ -75,8 +75,8 @@
             setStatus("HOOKS: RUNTIME NOT LOADED");
             showBootError(
               "GAME RUNTIME DID NOT LOAD",
-              "html5game/RetroBowl.js (5 MB) did not arrive. Either it is missing (run: bash scripts/setup-game.sh) " +
-              "or the hosted preview blocked the large file. Run the game locally with: npm start"
+              "The game runtime did not arrive in 20 s (CDN mirror, then this server). Check your connection and reload, " +
+              "or run the game locally with: npm start"
             );
           }
         }, BOOT_TIMEOUT_MS);
@@ -85,6 +85,11 @@
       return;
     }
     bootStartedAt = Date.now();
+    /* Point the runtime's asset directory at the CDN mirror (set before init; the runtime reads
+       g_GameMakerHTML5Dir during init, and _Q03 is its internal asset-path variable). */
+    if (window.JAX_USE_CDN && window.JAX_CDN) {
+      try { window.g_GameMakerHTML5Dir = window.JAX_CDN; window._Q03 = window.JAX_CDN; } catch (e) {}
+    }
     GameMaker_Init();
     installGameplayHooks();
     installSpeedPatch();

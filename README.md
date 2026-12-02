@@ -21,7 +21,10 @@ npm start         # → node scripts/serve.js → http://localhost:8000
 
 (`sh scripts/setup-game.sh` does the same via curl+tar if you prefer a shell script.)
 
-The game must be served over HTTP (GameMaker HTML5 builds don't run from `file://`). A **LOADING** box is shown
+The game must be served over HTTP (GameMaker HTML5 builds don't run from `file://`). The runtime itself
+(script, textures, sounds) is fetched from a public CDN mirror of the fan repo (jsDelivr, pinned to the commit
+the mod hooks were mapped against) because hosted previews proxy large files too slowly; it falls back to
+this server's copy automatically, and `?local` in the URL forces the local copy (e.g. offline). A **LOADING** box is shown
 until the game is ready. The bundled server gzips the 5.4 MB runtime (~0.8 MB over the wire; reloads revalidate and get 304s), which also matters in
 hosted previews: if the page shows **GAME RUNTIME DID NOT LOAD**, the big script was blocked by the
 hosting/proxy — run it locally. **WEBGL IS REQUIRED** means the browser has no WebGL (enable
