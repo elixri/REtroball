@@ -1,3 +1,7 @@
+# The compiled Retro Bowl game runtime (New Star Games) is fetched at setup time,
+# never committed. See scripts/setup-game.sh.
+html5game/
+
 node_modules/
 .DS_Store
 *.log

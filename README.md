@@ -1,86 +1,64 @@
-# RETROBALL
+# RETROBALL · Modded
 
-**Your own modded, retro 8-bit American football game — pure HTML5 + Canvas, no build step, no dependencies.**
+**My own mod menu for Retro Bowl** — a fan-made web build with an in-game mod panel.
+Based on [jaxsonbunch/retro-bowl-modded](https://github.com/jaxsonbunch/retro-bowl-modded) (MIT).
 
-Retro Bowl–style arcade football: call run/pass plays, throw to receivers with a
-target reticle, scramble, play defense, kick with a timing meter, and take your
-renamed/recolorored team through a quick game or a full 7-week season.
-Everything is tunable from the in-game **MODS** panel and saved in your browser.
+> **Unofficial fan project.** Retro Bowl is a trademark of **New Star Games**. This project is not
+> affiliated with, endorsed by or sponsored by New Star Games. The compiled game runtime
+> (`html5game/`) is **not** part of this repository — only the mod layer is. Don't redistribute
+> the game files; keep this for personal use.
 
-> Original code and art. Not affiliated with or derived from any other game.
-
-## Run it
-
-Any static file server works — or just open `index.html` directly.
+## Setup (one time)
 
 ```bash
-# from the repo root
-python3 -m http.server 8000      # then open http://localhost:8000
-# or
-npx serve .
+bash scripts/setup-game.sh      # or: npm run setup — downloads the game runtime into ./html5game (git-ignored)
+npm start                       # or: python3 -m http.server 8000  →  http://localhost:8000
 ```
 
-## Features
+The game must be served over HTTP (GameMaker HTML5 builds don't run from `file://`).
 
-- **11-on-11 arcade football**: offensive line pass protection, man/zone coverage,
-  pass rush, blocks that can be shed, broken tackles, sacks, interceptions with returns,
-  safeties, punts, field goals, extra points / two-point tries, overtime.
-- **Full game clock**: 4 quarters, play-clock runoff, hurry-up inside the final 2 minutes,
-  halftime possession change, sudden-death overtime.
-- **Play on both sides of the ball**: QB + ball carrier on offense, switchable defender on defense.
-- **Kicking mini-game**: stop the marker in the green zone; the zone shrinks with distance.
-- **Season mode**: 8-team round robin, standings, simulated games, champion.
-- **Mods panel**: rename & recolor both teams, difficulty, quarter length, game speed,
-  stadium theme (day / night / snow), CRT scanlines, sound, control hints, auto-kicks, and
-  gameplay mods: *Rocket Arm, Steamroll, Magnet Hands, Slow-Mo, Big Hits*.
-- **Three control schemes**: keyboard, mouse (click a receiver to throw, drag to run), touch.
-- **Chiptune SFX** synthesized with WebAudio — no audio files.
+## Using the mod menu
 
-## Controls
+- **MOD MENU** button (top-right) opens the panel, **X** closes it, **/** hides/shows everything.
+- Toggles take effect immediately. Save edits (credits, salary cap, fans, roster, draft picks,
+  facilities) are written to the save and show after **RELOAD GAME**.
+- First launch asks whether to load `saves/starter.json` (max credits / facilities / full roster).
 
-| Action | Keyboard | Mouse / touch |
-| --- | --- | --- |
-| Choose play | `1`–`8` runs/passes, `9` punt, `0` field goal | click the play buttons |
-| Snap | `Space` | tap the field / **SNAP!** |
-| Move player | `WASD` / arrows | drag anywhere on the field |
-| Change pass target | `Q` / `E` (or `Tab`) | ◀ / ▶ buttons |
-| Throw | `Space` | click a receiver / **THROW** |
-| Switch defender | `Tab` / `Space` | tap near a defender / **SWITCH PLAYER** |
-| Kick (stop meter) | `Space` | tap |
-| Skip result banner | `Space` | tap |
-| Pause / mute | `P` or `Esc` / `M` | — |
+### Features
 
-Pass routes are drawn as dotted lines before the snap; the selected target has a pulsing
-blue ring, the first-down marker is yellow and the line of scrimmage is blue.
+| From the original project | Added here |
+| --- | --- |
+| Gameplay cheats: FG aimbot, no tackles, no interceptions | **Mod registry** — add a mod in one place (`MOD_CATEGORIES` in `mod-menu.js`) |
+| Player cheats: no fumbles / injuries, infinite throw range & stamina, auto stiff-arm, speed ×1–3 | **Mod profiles** — save / load / delete named sets of toggles |
+| Utilities: freeze clock, unlimited downs, give TD, win game | **Save snapshots** — up to 6 named backups of the save, one-click restore |
+| Credits, salary cap, fans, morale, roster limit, draft picks, facilities editors | **Hook status line** — shows whether the game hooks attached |
+| Export / import all data as JSON, starter save | Rebranded panel, removed custom ticker text |
+
+## Adding your own mod
+
+1. **Register it** — add `{ id: "myMod", label: "MY MOD" }` to a category in `MOD_CATEGORIES` (top of `mod-menu.js`).
+2. **Implement it** — either wrap a game function in `installGameplayHooks()`
+   (`if (gameplayMods.myMod) return;` before delegating to the original), or mutate live state in
+   `applyMatchControls()` (runs every 33 ms; `eachFieldPlayer`, `activeMatch()`, `getBallHolder()` are your friends).
+3. That's it — the toggle, persistence and profiles pick it up automatically.
+
+The game's compiled functions are obfuscated (`_f81`, `_W31`, …). The ones already mapped:
+`_f81` tackle · `_W31` drop ball · `_mf1` injury check · `_j31` catch/intercept · `_y11` kick ·
+`_k01` throw aim · `_Ad1/_0c1/_Id1` clock · `_si(id)` instance list (71 = match, 64 = controller/team) ·
+`_cg4` pause flag. Finding more means reading `html5game/RetroBowl.js` (search for the script names in the GameMaker runtime).
 
 ## Project layout
 
 ```
-index.html          page shell, HUD, menu/mods/season panels
-css/style.css       retro theme (pixel font, chunky buttons, CRT overlay)
-js/util.js          math, seeded RNG, field constants
-js/config.js        default settings, mods, difficulty, themes, league teams
-js/plays.js         formations, routes, run paths, play book
-js/engine.js        the whole simulation (DOM-free; runs in Node too)
-js/season.js        round-robin season + simulated games
-js/render.js        canvas renderer (cached field layer, sprites, effects)
-js/audio.js         WebAudio chiptune SFX
-js/ui.js            scoreboard, play-call dock, banners, kick meter, panels
-js/main.js          game loop, input, wiring
-test/sim.js         headless engine test (Node)
+index.html            game shell + mod panel markup/CSS
+mod-menu.js           mod registry, game hooks, profiles, snapshots, save editors
+saves/starter.json    optional starter save (from the original project)
+scripts/setup-game.sh fetches the game runtime into html5game/ (git-ignored)
+standalone/           a from-scratch original 8-bit football game (HTML5 canvas) — optional bonus, open standalone/standalone.html
+LICENSE               MIT (copyright notice of the original author preserved)
 ```
 
-## Tests
+## Credits
 
-```bash
-node test/sim.js 4     # simulates full AI-vs-AI games and "bot user" games through the public API
-```
-
-Prints scores, completion/INT/sack rates and fails on NaN positions, stuck plays or
-games that never finish.
-
-## Tuning
-
-Most gameplay numbers live at the top of `js/engine.js` (`RB.ROLES`: speed, break-tackle
-chance, reaction time per position) and in `RB.DIFFICULTY` / `RB.MODS` in `js/config.js`.
-Add a play by appending to `RB.PLAYS` and a route set in `js/plays.js`.
+- Mod menu & game hooks: **Jaxson Bunch** — [retro-bowl-modded](https://github.com/jaxsonbunch/retro-bowl-modded), MIT.
+- Retro Bowl: **New Star Games**.

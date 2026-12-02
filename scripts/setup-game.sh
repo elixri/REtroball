@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Fetches the Retro Bowl game runtime (New Star Games' compiled GameMaker HTML5 build)
+# into ./html5game/, which is git-ignored. The runtime is NOT part of this repository:
+# only the mod layer (index.html + mod-menu.js) is. Source: the public fan repo this
+# project is based on.
+#
+# Usage: bash scripts/setup-game.sh
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+UPSTREAM="https://github.com/jaxsonbunch/retro-bowl-modded"
+if [ -f html5game/RetroBowl.js ]; then
+  echo "html5game/ already present — nothing to do."
+  exit 0
+fi
+
+echo "Downloading game runtime from $UPSTREAM ..."
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+curl -fsSL "$UPSTREAM/archive/refs/heads/main.tar.gz" -o "$TMP/src.tar.gz"
+mkdir -p "$TMP/x"
+tar -xzf "$TMP/src.tar.gz" -C "$TMP/x"
+SRC="$(find "$TMP/x" -maxdepth 2 -type d -name html5game | head -n 1)"
+if [ -z "$SRC" ]; then
+  echo "Could not find html5game/ in the upstream archive." >&2
+  exit 1
+fi
+cp -R "$SRC" ./html5game
+echo "Done: $(ls html5game | wc -l | tr -d ' ') files in html5game/. Now run: npm start  (or: python3 -m http.server 8000)"
