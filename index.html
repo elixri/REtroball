@@ -106,14 +106,16 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 /* lineup menu = an in-game screen: JS glues it to the game canvas rect and sets --u (one 960x540 game pixel);
    every size below is a multiple of --u at the game's own UI scale (the game draws its UI at 2x room pixels:
    big room title, big faces, 148x52 buttons), and the art (pitch, boxes, buttons, background, faces) comes
-   from the game's own texture pages through the CSS variables --imgField/--imgBox/--imgBtn/--imgBtnOn/--imgGrad
-   (see applyGameSkin in mod-menu.js); the flat colours are only the fallback while a page is still loading */
+   from the game's own texture pages through the CSS variables --imgField/--imgBox/--imgBtn/--imgBtnOn
+   (see applyGameSkin in mod-menu.js); the flat colours are only the fallback while a page is still loading.
+   The backdrop is the game's own screen colour: global._rn = make_color_rgb(44,104,255), which the hub,
+   roster and free-agents rooms paint their background with */
 #jax-lu-dimmer{position:fixed;inset:0;z-index:10000;background:#000;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s ease,visibility 0s linear .2s}
 #jax-lu-dimmer.visible{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .2s ease,visibility 0s linear 0s} /* outside the canvas = black, like the game's letterbox */
 #jax-lu{
   --u:1px;position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:10001;box-sizing:border-box;overflow:hidden;
   display:flex;flex-direction:column;font-family:"Press Start 2P",monospace;font-size:calc(var(--u) * 8);line-height:1.4;color:#fff;
-  background:#1f49c8 var(--imgGrad,none) center / 100% 100% no-repeat;image-rendering:pixelated;
+  background:#2c68ff;image-rendering:pixelated;
   opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s ease,visibility 0s linear .15s
 }
 #jax-lu.open{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .15s ease,visibility 0s linear 0s}

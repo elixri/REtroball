@@ -54,7 +54,7 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
   change, only who starts. When you press the game's own ROSTER button in the hub, the menu takes that
   screen's place, so DONE / X / Esc return to the hub. **GAME ROSTER ›** opens the game's own Roster
   screen (tap a player there for his details) — and closes the menu, whichever way it was opened.
-- First launch asks whether to load `saves/starter.json` (max credits / facilities / full roster).
+- First launch asks whether to load `saves/starter.json` (max credits / facilities / a full 10-man roster).
 
 ### Features
 
@@ -62,7 +62,7 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 | --- | --- |
 | Gameplay cheats: FG aimbot, no tackles, no interceptions | **Mod registry** — add a mod in one place (`MOD_CATEGORIES` in `mod-menu.js`) |
 | Player cheats: no fumbles / injuries, infinite throw range & stamina, auto stiff-arm, speed ×1–3 | **Mod profiles** — save / load / delete named sets of toggles |
-| Utilities: freeze clock, unlimited downs, give TD, win game | **Max key players** — raise the 10/12-player roster cap (slider 10–16, rebuilds the four cap-checking scripts) · **Save snapshots** — up to 6 named backups of the save, one-click restore |
+| Utilities: freeze clock, unlimited downs, give TD, win game | **Max key players** — set the roster cap (slider 10–16). The game's own cap is 10, or 12 whenever the salary cap is over $150M (which the starter save is); the slider value always wins, so 10 is a real 10-man roster. Rebuilds the four cap scripts and the hub's signing check · **Save snapshots** — up to 6 named backups of the save, one-click restore |
 | | **Lineup · who is playing** — an in-game screen that opens when you press the game's ROSTER button: it covers the game canvas exactly and scales with it, skinned from the game's own art (pitch, frames, buttons, background) with the players' real faces. Starters on a pitch (offense left facing right: QB·RB | WR·TE | OL ║ LOS ║ DL | LB | DB | K·KP — the game's position numbers and labels, cards with position/OVR/name/condition), bench + injured below in framed groups. Tap a spot then a benched player (or vice versa) to put him on the field, tap two starters to swap spots, EMPTY spots show positions with nobody on the field. ↺ per group / RESET ALL = back to the game's auto (best-rated) order. Picks live on the players (saved with the game) and the engine puts them on the field at the next play. GAME ROSTER › hands over to the game's own Roster screen for player details. |
 | Credits, salary cap, fans, morale, roster limit, draft picks, facilities editors | **Hook status line** — shows whether the game hooks attached |
 | Export / import all data as JSON, starter save | **Save data injection** — view / paste / copy / file-load the raw `[savegame]` INI, then INJECT + RELOAD (also accepts JSON exports and `.ini` files) |

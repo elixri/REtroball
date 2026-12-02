@@ -31,7 +31,7 @@
     { title: "ROSTER", mods: [
       { id: "keyPlayerCap", label: "MAX KEY PLAYERS", type: "range", min: 10, max: 16, step: 2, def: 10,
         fmt: function (v) { return v + " PLAYERS"; },
-        hint: "GAME DEFAULT 10 (12 WITH THE $200M SALARY-CAP OPTION). PER-POSITION LIMITS STILL APPLY; THE ROSTER SCREEN GETS TIGHT ABOVE 12.",
+        hint: "THE GAME'S OWN CAP IS 10 BUT GOES TO 12 WHEN THE SALARY CAP IS OVER $150M (THE STARTER SAVE). THIS VALUE ALWAYS WINS: 10 = A REAL 10-MAN ROSTER. PER-POSITION LIMITS STILL APPLY; THE ROSTER SCREEN GETS TIGHT ABOVE 12.",
         apply: function (v) { applyKeyPlayerCap(v); } }
     ] },
     { title: "GAME UTILITIES", mods: [
@@ -118,20 +118,24 @@
   });
 
   /* ------------------------------------------------------------------ *
-   *  Max key players ("star" players). The game hard-codes the cap at 10 (12 with the
-   *  $200M salary-cap option) as a local in four scripts: _7R (signing check), _FL1 (free
-   *  agency), _k61 (free-agent list layout) and _4b (roster screen layout, rows = cap/2).
-   *  We rebuild those functions from their own source with the cap replaced and re-bind them
-   *  globally and in the runtime's script registry (_W._rx2). Instances created afterwards bind
-   *  the patched versions, so this is applied at boot, before any instance exists.
+   *  Max key players ("star" players). The game works the cap out from the salary-cap option:
+   *  10 with the $150M option, 12 with anything above $150M - hard-coded as a local in four
+   *  scripts (_7R signing check, _FL1 free agency, _k61 free-agent list layout, _4b roster
+   *  screen layout, rows = cap/2) and as bare 12/10 literals in the hub's signing check
+   *  (_n41). We rebuild those functions from their own source with the cap replaced and
+   *  re-bind them globally and in the runtime's script registry (_W._rx2). Instances created
+   *  afterwards bind the patched versions, so this is applied at boot, before any instance
+   *  exists. The slider value is authoritative: 10 means 10 even under a bigger salary cap.
    * ------------------------------------------------------------------ */
-  var KEY_PLAYER_FUNCS = ["_7R", "_FL1", "_k61", "_4b"];
+  var KEY_PLAYER_FUNCS = ["_7R", "_FL1", "_k61", "_4b", "_n41"];
   var keyPlayerOriginals = null, keyPlayerCurrent = {};
   function patchCapSource(src, n) {
     return src
       .replace(/\bvar _8R = \(yyfgreater\([^;\n]*\? 12 : 10\);/g, "var _8R = " + n + ";")
       .replace(/\bvar _8R = 10;/g, "var _8R = " + n + ";")
-      .replace(/\b_8R = 12\b/g, "_8R = " + n);
+      .replace(/\b_8R = 12\b/g, "_8R = " + n)
+      .replace(/yyfgreaterequal\(_1n\(_Jm\(_dm, _em, 92\)\._sp\), 12\)/g, "yyfgreaterequal(_1n(_Jm(_dm, _em, 92)._sp), " + n + ")")
+      .replace(/yyfgreaterequal\(_1n\(_Jm\(_dm, _em, 92\)\._sp\), 10\)/g, "yyfgreaterequal(_1n(_Jm(_dm, _em, 92)._sp), " + n + ")");
   }
   function fnSource(fn) { return Function.prototype.toString.call(fn); }
   function applyKeyPlayerCap(value) {
@@ -149,11 +153,9 @@
       var orig = keyPlayerOriginals[name];
       if (!orig) return;
       var target = orig;
-      if (n > 12) {
-        var src = patchCapSource(fnSource(orig), n);
-        if (src !== fnSource(orig)) {
-          try { target = (0, eval)("(" + src + ")"); } catch (e) { target = orig; }
-        }
+      var src = patchCapSource(fnSource(orig), n);
+      if (src !== fnSource(orig)) {
+        try { target = (0, eval)("(" + src + ")"); } catch (e) { target = orig; }
       }
       var prev = keyPlayerCurrent[name] || orig;
       if (registry) { for (var j = 0; j < registry.length; j++) { if (registry[j] === prev) registry[j] = target; } }
@@ -439,8 +441,7 @@
     imgField: { id: 1, cropTop: 24 },
     imgBox: { id: 154 },
     imgBtn: { id: 177, frame: 0, tint: [34, 64, 190] },
-    imgBtnOn: { id: 177, frame: 1, tint: [22, 44, 150] },
-    imgGrad: { id: 224, tint: [52, 96, 232], floor: 0.42 }
+    imgBtnOn: { id: 177, frame: 1, tint: [22, 44, 150] }
   };
   var atlasCache = {}, atlasWaiting = false, skinCss = null;
   function assetBase() { return (typeof window._Q03 === "string" && window._Q03) ? window._Q03 : "html5game/"; }
@@ -497,12 +498,12 @@
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(img, f.x, f.y + top, f.w, f.h - top, f.ox, Math.max(0, f.oy - top), f.w, f.h - top);
         if (v.tint) {
-          var d = ctx.getImageData(0, 0, c.width, c.height), px = d.data, fl = v.floor || 0;
+          var d = ctx.getImageData(0, 0, c.width, c.height), px = d.data;
           for (var i = 0; i < px.length; i += 4) {
             if (!px[i + 3]) continue;
             var lum = Math.max(px[i], px[i + 1], px[i + 2]) / 255;
-            if (lum >= 0.93 && !fl) continue; /* white outline */
-            var m = fl ? fl + (1 - fl) * lum : Math.min(1.35, Math.max(0.16, lum / 0.55));
+            if (lum >= 0.93) continue; /* white outline */
+            var m = Math.min(1.35, Math.max(0.16, lum / 0.55));
             px[i] = Math.min(255, v.tint[0] * m); px[i + 1] = Math.min(255, v.tint[1] * m); px[i + 2] = Math.min(255, v.tint[2] * m);
           }
           ctx.putImageData(d, 0, 0);
