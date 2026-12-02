@@ -1,7 +1,7 @@
 /*!
  * RETROBALL mod menu
  * Derived from "retro-bowl-modded" by Jaxson Bunch (https://github.com/jaxsonbunch/retro-bowl-modded), MIT License.
- * Game hook logic (the obfuscated GameMaker globals such as _si/_f81/_W31...) is kept from the original;
+ * Game hook logic (the obfuscated GameMaker globals such as _Qm/_KA1/_2w1...) is kept from the original;
  * changes: mod registry (add a mod in one place), mod profiles, save snapshots, hook status line,
  * rebranded UI, removed custom ticker text.
  *
@@ -672,20 +672,20 @@
 
   function clearGameDialogs(controller) {
     [46, 38, 47, 4].forEach(function (objectId) {
-      if (typeof window._cr === "function") window._cr(controller, objectId);
+      if (typeof window._wz === "function") window._wz(controller, objectId);
     });
   }
 
   function maxTeamMorale() {
-    if (typeof window._si !== "function" || typeof window._wi !== "function" || typeof window._zi !== "function" || typeof window._Yi !== "function") return;
+    if (typeof window._Qm !== "function" || typeof window._1n !== "function" || typeof window._4n !== "function" || typeof window._yn !== "function") return;
     try {
-      eachList(window._si(64), function (team) {
+      eachList(window._Qm(98), function (team) {
         if (!team) return;
         [team._Ln, team._Pz].forEach(function (roster) {
           if (roster === undefined || roster === null) return;
-          for (var index = 0; index < window._wi(roster); index++) {
-            var player = window._zi(roster, index);
-            if (player !== undefined && player !== null) window._Yi(player, "attitude", 100);
+          for (var index = 0; index < window._1n(roster); index++) {
+            var player = window._4n(roster, index);
+            if (player !== undefined && player !== null) window._yn(player, "attitude", 100);
           }
         });
       });
@@ -748,7 +748,7 @@
           if (m.id === "freezeClock" && !input.checked) frozenClock = null;
           if (m.id === "freezeClock" && input.checked) {
             var mt = activeMatch();
-            if (mt) frozenClock = { minutes: mt._r11, seconds: mt._s11, quarter: mt._Wy };
+            if (mt) frozenClock = { minutes: mt._yt1, seconds: mt._zt1, quarter: mt._rV };
           }
           saveGameplayMods();
         };
