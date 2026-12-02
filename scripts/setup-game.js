@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Cross-platform setup: downloads the Retro Bowl game runtime (New Star Games' compiled
-   GameMaker HTML5 build) into ./html5game/, which is git-ignored. Uses only Node built-ins
+   GameMaker HTML5 build, as repackaged by https://github.com/8bitCAP/Retro-Bowl "Retro Bowl
+   Plus", ~v1.5.57 web build) into ./html5game/, which is git-ignored. Uses only Node built-ins
    and the GitHub API, so it works on Windows / macOS / Linux without bash, curl or tar.
    Usage: npm run setup   (or: node scripts/setup-game.js). Optional: set GITHUB_TOKEN to
    avoid the anonymous API rate limit (60 requests/hour; one run needs ~35). */
@@ -18,10 +19,11 @@ for (const file of SYSTEM_CA_BUNDLES) {
   try { CA.push(fs.readFileSync(file, 'utf8')); break; } catch (e) { /* not present */ }
 }
 
-const OWNER = 'jaxsonbunch';
-const REPO = 'retro-bowl-modded';
+const OWNER = '8bitCAP';
+const REPO = 'Retro-Bowl';
 const REF = 'main';
-const DIR = 'html5game';
+const SRC_DIR = 'rb/html5game';   // where the runtime lives upstream
+const DIR = 'html5game';          // where we put it (index.html loads html5game/RetroBowl.js)
 const ROOT = path.resolve(__dirname, '..');
 const DEST = path.join(ROOT, DIR);
 
@@ -69,15 +71,15 @@ async function main() {
     console.log(DIR + '/ already present — nothing to do.');
     return;
   }
-  console.log('Downloading ' + OWNER + '/' + REPO + '@' + REF + ':' + DIR + '/ from GitHub ...');
+  console.log('Downloading ' + OWNER + '/' + REPO + '@' + REF + ':' + SRC_DIR + '/ from GitHub ...');
   const tree = await get('https://api.github.com/repos/' + OWNER + '/' + REPO + '/git/trees/' + REF + '?recursive=1');
-  const files = tree.tree.filter((e) => e.type === 'blob' && e.path.indexOf(DIR + '/') === 0);
+  const files = tree.tree.filter((e) => e.type === 'blob' && e.path.indexOf(SRC_DIR + '/') === 0);
   if (!files.length) throw new Error('No ' + DIR + '/ files found upstream.');
   fs.mkdirSync(DEST, { recursive: true });
   let total = 0;
   for (const f of files) {
     const data = await get('https://api.github.com/repos/' + OWNER + '/' + REPO + '/git/blobs/' + f.sha, { raw: true });
-    const out = path.join(ROOT, f.path);
+    const out = path.join(DEST, f.path.slice(SRC_DIR.length + 1));
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, data);
     total += data.length;

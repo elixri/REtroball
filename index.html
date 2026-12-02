@@ -11,11 +11,11 @@
 html,body{margin:0;padding:0;background:#000;border:0;overflow:hidden;width:100%;height:100%}
 body{display:flex;align-items:center;justify-content:center}
 div.gm4html5_div_class{margin:0;padding:0;border:0;display:flex;align-items:center;justify-content:center}
-/* Pixel-perfect display: the game renders at 853x480 and is scaled to fit the window.
+/* Pixel-perfect display: the game renders at its native size (960x540 in this build) and is scaled to fit the window.
    !important beats the runtime's own inline sizing so the aspect ratio is always kept. */
 canvas{
   image-rendering:optimizeSpeed;image-rendering:pixelated;touch-action:none;-ms-touch-action:none;margin:0;padding:0;border:0;
-  width:var(--gw,853px)!important;height:var(--gh,480px)!important;
+  width:var(--gw,960px)!important;height:var(--gh,540px)!important;
   box-shadow:0 0 0 2px #101010,0 0 40px rgba(0,0,0,.8)
 }
 body.frac canvas{image-rendering:auto}   /* scaled down: smooth beats jagged */
@@ -144,7 +144,7 @@ body.frac{--gw:100vw;--gh:100vh}
 <body>
 <div class="gm4html5_div_class" id="gm4html5_div_id">
   <img src="html5game/splash.png" id="GM4HTML5_loadingscreen" style="display:none" alt="">
-  <canvas id="canvas" width="853" height="480" tabindex="0">
+  <canvas id="canvas" width="960" height="540" tabindex="0">
     <p>Your browser does not support HTML5 canvas.</p>
   </canvas>
 </div>
@@ -289,20 +289,19 @@ body.frac{--gw:100vw;--gh:100vh}
 </div>
 
 <script>
-/* Display fit: scale the 853x480 game canvas to the window, keeping the aspect ratio.
-   >=1x uses nearest-neighbour (crisp pixels), <1x uses smooth scaling. F toggles fullscreen. */
+/* Display fit: scale the game canvas (native size read from its width/height attributes)
+   to the window, ALWAYS keeping the aspect ratio. >=1x uses nearest-neighbour (crisp pixels),
+   <1x uses smooth scaling. F toggles fullscreen. */
 (function () {
-  var BASE_W = 853, BASE_H = 480;
+  var cv = document.getElementById('canvas');
+  var BASE_W = (cv && +cv.getAttribute('width')) || 960;
+  var BASE_H = (cv && +cv.getAttribute('height')) || 540;
   function fit() {
     var s = Math.min(window.innerWidth / BASE_W, window.innerHeight / BASE_H);
     var root = document.documentElement;
-    if (s >= 1) {
-      document.body.classList.remove('frac');
-      root.style.setProperty('--gw', Math.floor(BASE_W * s) + 'px');
-      root.style.setProperty('--gh', Math.floor(BASE_H * s) + 'px');
-    } else {
-      document.body.classList.add('frac');
-    }
+    document.body.classList.toggle('frac', s < 1);
+    root.style.setProperty('--gw', Math.floor(BASE_W * s) + 'px');
+    root.style.setProperty('--gh', Math.floor(BASE_H * s) + 'px');
   }
   function toggleFullscreen() {
     var el = document.documentElement;

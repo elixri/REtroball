@@ -3,6 +3,10 @@
 **My own mod menu for Retro Bowl** — a fan-made web build with an in-game mod panel.
 Based on [jaxsonbunch/retro-bowl-modded](https://github.com/jaxsonbunch/retro-bowl-modded) (MIT).
 
+Game runtime: the **Retro Bowl Plus** web build (~v1.5.57, Dec 2022 era — 960×540, kickoffs, player avatars,
+sim-era logic) repackaged by [8bitCAP/Retro-Bowl](https://github.com/8bitCAP/Retro-Bowl). The mod hooks were
+re-mapped to this build's obfuscated names (see below).
+
 > **Unofficial fan project.** Retro Bowl is a trademark of **New Star Games**. This project is not
 > affiliated with, endorsed by or sponsored by New Star Games. The compiled game runtime
 > (`html5game/`) is **not** part of this repository — only the mod layer is. Don't redistribute
@@ -18,14 +22,12 @@ npm start         # → node scripts/serve.js → http://localhost:8000
 (`sh scripts/setup-game.sh` does the same via curl+tar if you prefer a shell script.)
 
 The game must be served over HTTP (GameMaker HTML5 builds don't run from `file://`). The bundled
-server gzips the 4 MB runtime (~0.7 MB over the wire) and disables caching, which also matters in
+server gzips the 5.4 MB runtime (~0.8 MB over the wire) and disables caching, which also matters in
 hosted previews: if the page shows **GAME RUNTIME DID NOT LOAD**, the big script was blocked by the
 hosting/proxy — run it locally. **WEBGL IS REQUIRED** means the browser has no WebGL (enable
 hardware acceleration). The panel footer shows the hook status (`HOOKS: ACTIVE` = good).
 
-Note: upstream's game bundle ends with a stray `cpd;` statement that throws and silently kills
-their player-speed patch. `setup-game.sh` strips that line and the speed patch lives in
-`mod-menu.js` (`installSpeedPatch`) where it actually runs.
+The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping the runtime's per-frame step.
 
 ## Using the mod menu
 
@@ -53,10 +55,14 @@ their player-speed patch. `setup-game.sh` strips that line and the speed patch l
    `applyMatchControls()` (runs every 33 ms; `eachFieldPlayer`, `activeMatch()`, `getBallHolder()` are your friends).
 3. That's it — the toggle, persistence and profiles pick it up automatically.
 
-The game's compiled functions are obfuscated (`_f81`, `_W31`, …). The ones already mapped:
-`_f81` tackle · `_W31` drop ball · `_mf1` injury check · `_j31` catch/intercept · `_y11` kick ·
-`_k01` throw aim · `_Ad1/_0c1/_Id1` clock · `_si(id)` instance list (71 = match, 64 = controller/team) ·
-`_cg4` pause flag. Finding more means reading `html5game/RetroBowl.js` (search for the script names in the GameMaker runtime).
+The game's compiled functions are obfuscated and **the names change with every build**. Mapped for the
+current (Plus) build: `_KA1` tackle · `_2w1` drop ball · `_iI1` injury check · `_tv1` catch/intercept ·
+`_Mt1` kick · `_rs1` throw aim · `_pG1/_nE1/_xG1` clock · `_Qm(id)` instance list (99 = match, 98 =
+controller) · `_ya6` per-frame step · `global._Rw` ball · player fields `_V1` speed, `_Fx1` stamina,
+`_K71` team, `_Oo` down, `_rV` quarter. Finding more: the bundle has readable lookup tables at the
+top (`stamina: "_Fx1"` …) and script debug strings (`'s_drop_ball: …'`) — grep those. If you swap in a
+different build, every name here must be re-mapped (the panel shows `HOOKS: ACTIVE` only when the
+instance-list function exists).
 
 ## Project layout
 
@@ -74,4 +80,5 @@ LICENSE               MIT (copyright notice of the original author preserved)
 ## Credits
 
 - Mod menu & game hooks: **Jaxson Bunch** — [retro-bowl-modded](https://github.com/jaxsonbunch/retro-bowl-modded), MIT.
+- Runtime repackage used by `npm run setup`: **8bitCAP** — [Retro-Bowl](https://github.com/8bitCAP/Retro-Bowl) ("Retro Bowl Plus").
 - Retro Bowl: **New Star Games**.

@@ -61,7 +61,7 @@
             setStatus("HOOKS: RUNTIME NOT LOADED");
             showBootError(
               "GAME RUNTIME DID NOT LOAD",
-              "html5game/RetroBowl.js (4 MB) did not arrive. Either it is missing (run: bash scripts/setup-game.sh) " +
+              "html5game/RetroBowl.js (5 MB) did not arrive. Either it is missing (run: bash scripts/setup-game.sh) " +
               "or the hosted preview blocked the large file. Run the game locally with: npm start"
             );
           }
@@ -90,7 +90,7 @@
   /* Player-speed patch (from the original project; it was appended to the game bundle there and
      never ran because of a stray identifier before it). Wraps the runtime's per-frame step. */
   function installSpeedPatch() {
-    if (window.__jaxSpeedPatch || typeof window._Gi5 !== "function") return;
+    if (window.__jaxSpeedPatch || typeof window._ya6 !== "function") return;
     window.__jaxSpeedPatch = true;
     window.__jaxFrame = 0;
     function mult() {
@@ -100,8 +100,8 @@
         return Math.min(m, 3);
       } catch (e) { return 1; }
     }
-    var origStep = window._Gi5;
-    window._Gi5 = function () {
+    var origStep = window._ya6;
+    window._ya6 = function () {
       window.__jaxFrame = (window.__jaxFrame + 1) | 0;
       var r = origStep.apply(this, arguments);
       try {
@@ -110,15 +110,15 @@
           var holderId = getBallHolder();
           if (holderId !== null) {
             eachFieldPlayer(function (inst) {
-              if (!inst || inst._j51 === undefined || inst._O01 === 1) return;
-              if (!(inst._lT === true || inst._lT === 1)) return;
+              if (!inst || inst._Ex1 === undefined || inst._4r === 1) return;
+              if (!(inst._K71 === true || inst._K71 === 1)) return;
               if (!(inst.id === holderId || inst === holderId)) return;
               if (inst._jaxBoostedFrame === window.__jaxFrame) return;
               inst._jaxBoostedFrame = window.__jaxFrame;
-              inst._j51 = inst._j51 * (1 + (m - 1) * 0.85);
-              if (inst._W1 !== undefined && inst._W1 > 0) {
+              inst._Ex1 = inst._Ex1 * (1 + (m - 1) * 0.85);
+              if (inst._V1 !== undefined && inst._V1 > 0) {
                 var cap = 7 + m * 3.5;
-                if (inst._W1 < cap) inst._W1 = Math.min(inst._W1 * (1 + (m - 1) * 0.08), cap);
+                if (inst._V1 < cap) inst._V1 = Math.min(inst._V1 * (1 + (m - 1) * 0.08), cap);
               }
             });
           }
@@ -152,7 +152,7 @@
   function setStatus(text) {
     if (!statusEl) return;
     if (text) { statusEl.textContent = text; return; }
-    statusEl.textContent = typeof window._si === "function" ? "HOOKS: ACTIVE" : "HOOKS: NOT DETECTED";
+    statusEl.textContent = typeof window._Qm === "function" ? "HOOKS: ACTIVE" : "HOOKS: NOT DETECTED";
   }
 
   try {
@@ -202,15 +202,15 @@
   function findPlayerObjectIds() {
     if (playerObjectIds && playerObjectIds.length) return playerObjectIds;
     var ids = [];
-    if (typeof window._si !== "function") return ids;
+    if (typeof window._Qm !== "function") return ids;
     for (var id = 0; id < 140; id++) {
       var list;
-      try { list = window._si(id); } catch (err) { continue; }
+      try { list = window._Qm(id); } catch (err) { continue; }
       if (!list) continue;
       var hit = false;
       eachList(list, function (inst) {
         if (hit || !inst) return;
-        if (inst._O01 !== undefined && (inst._j51 !== undefined || inst._W1 !== undefined)) hit = true;
+        if (inst._4r !== undefined && (inst._Ex1 !== undefined || inst._V1 !== undefined)) hit = true;
       });
       if (hit) ids.push(id);
     }
@@ -219,20 +219,20 @@
   }
 
   function eachFieldPlayer(fn) {
-    if (typeof window._si !== "function") return;
+    if (typeof window._Qm !== "function") return;
     findPlayerObjectIds().forEach(function (id) {
       var list;
-      try { list = window._si(id); } catch (err) { return; }
+      try { list = window._Qm(id); } catch (err) { return; }
       eachList(list, function (inst) {
-        if (inst && inst._O01 !== undefined) fn(inst);
+        if (inst && inst._4r !== undefined) fn(inst);
       });
     });
   }
 
   function getBallHolder() {
     try {
-      if (window.global && window.global._d01 !== undefined) {
-        var balls = window._si(window.global._d01);
+      if (window.global && window.global._Rw !== undefined) {
+        var balls = window._Qm(window.global._Rw);
         var holder = null;
         eachList(balls, function (b) {
           if (!holder && b && b._X_ !== undefined && b._X_ !== null && b._X_ !== -4) holder = b._X_;
@@ -251,7 +251,7 @@
       if (inst.id === id || inst === id) found = inst;
     });
     if (found) return found;
-    if (typeof id === "object" && id && id._O01 !== undefined) return id;
+    if (typeof id === "object" && id && id._4r !== undefined) return id;
     return null;
   }
 
@@ -267,27 +267,27 @@
     var holderId = getBallHolder();
     if (holderId === null) return;
     var carrier = getInstanceById(holderId);
-    if (!carrier || carrier._lT === false || carrier._lT === 0) return;
-    carrier._p51 = 2;
-    if (carrier._u51 !== undefined) carrier._u51 = 2;
+    if (!carrier || carrier._K71 === false || carrier._K71 === 0) return;
+    carrier._Gx1 = 2;
+    if (carrier._Rx1 !== undefined) carrier._Rx1 = 2;
     var near = [];
     eachFieldPlayer(function (player) {
       if (!player || player === carrier) return;
-      if (player._lT === true || player._lT === 1) return;
-      if (player._v21 || player._k31) return;
+      if (player._K71 === true || player._K71 === 1) return;
+      if (player._Lu1 || player._uv1) return;
       if (dist2(carrier, player) < 900) near.push(player);
     });
     if (!near.length) return;
     near.sort(function (a, b) { return dist2(carrier, a) - dist2(carrier, b); });
     var target = near[0];
-    carrier._p51 = 2;
-    carrier._l31 = target.id !== undefined ? target.id : target;
+    carrier._Gx1 = 2;
+    carrier._vv1 = target.id !== undefined ? target.id : target;
     try {
-      if (typeof target.y === "number" && typeof carrier.y === "number") target._Ea = carrier.y < target.y ? 2.2 : -2.2;
+      if (typeof target.y === "number" && typeof carrier.y === "number") target._Sb = carrier.y < target.y ? 2.2 : -2.2;
       if (typeof target.x === "number" && typeof carrier.x === "number") {
         var push = carrier.x < target.x ? 3.5 : -3.5;
         target.x = target.x + push;
-        if (target._Da !== undefined) target._Da = push * 0.6;
+        if (target._Rb !== undefined) target._Rb = push * 0.6;
       }
     } catch (err) {}
     stiffArmCooldown = 8;
@@ -296,82 +296,82 @@
   function forceClockFrozen(match) {
     if (!match) return;
     if (!frozenClock) {
-      frozenClock = { minutes: match._r11, seconds: match._s11, quarter: match._Wy };
+      frozenClock = { minutes: match._yt1, seconds: match._zt1, quarter: match._rV };
     }
-    match._r11 = frozenClock.minutes;
-    match._s11 = frozenClock.seconds;
-    if (match._Yc1 !== undefined) match._Yc1 = 0;
-    if (match._Tb1 !== undefined) match._Tb1 = frozenClock.minutes * 60 + frozenClock.seconds;
-    if (match._Vb1 !== undefined) match._Vb1 = frozenClock.minutes * 60 + frozenClock.seconds;
+    match._yt1 = frozenClock.minutes;
+    match._zt1 = frozenClock.seconds;
+    if (match._EF1 !== undefined) match._EF1 = 0;
+    if (match._gE1 !== undefined) match._gE1 = frozenClock.minutes * 60 + frozenClock.seconds;
+    if (match._iE1 !== undefined) match._iE1 = frozenClock.minutes * 60 + frozenClock.seconds;
   }
 
   function installGameplayHooks() {
-    var originalDropBall = window._W31;
+    var originalDropBall = window._2w1;
     if (typeof originalDropBall === "function" && !originalDropBall.__jaxHooked) {
-      window._W31 = function () {
+      window._2w1 = function () {
         if (gameplayMods.noFumbles) return;
         return originalDropBall.apply(this, arguments);
       };
-      window._W31.__jaxHooked = true;
+      window._2w1.__jaxHooked = true;
     }
-    var originalInjuryCheck = window._mf1;
+    var originalInjuryCheck = window._iI1;
     if (typeof originalInjuryCheck === "function" && !originalInjuryCheck.__jaxHooked) {
-      window._mf1 = function () {
+      window._iI1 = function () {
         if (gameplayMods.noInjuries) return 0;
         return originalInjuryCheck.apply(this, arguments);
       };
-      window._mf1.__jaxHooked = true;
+      window._iI1.__jaxHooked = true;
     }
-    var originalSubtractTime = window._Ad1;
+    var originalSubtractTime = window._pG1;
     if (typeof originalSubtractTime === "function" && !originalSubtractTime.__jaxHooked) {
-      window._Ad1 = function () {
+      window._pG1 = function () {
         if (gameplayMods.freezeClock) { forceClockFrozen(arguments[0] || activeMatch()); return; }
         return originalSubtractTime.apply(this, arguments);
       };
-      window._Ad1.__jaxHooked = true;
+      window._pG1.__jaxHooked = true;
     }
-    var originalTimeAccum = window._0c1;
+    var originalTimeAccum = window._nE1;
     if (typeof originalTimeAccum === "function" && !originalTimeAccum.__jaxHooked) {
-      window._0c1 = function () {
+      window._nE1 = function () {
         if (gameplayMods.freezeClock) { forceClockFrozen(arguments[0] || activeMatch()); return; }
         return originalTimeAccum.apply(this, arguments);
       };
-      window._0c1.__jaxHooked = true;
+      window._nE1.__jaxHooked = true;
     }
-    var originalApplyTime = window._Id1;
+    var originalApplyTime = window._xG1;
     if (typeof originalApplyTime === "function" && !originalApplyTime.__jaxHooked) {
-      window._Id1 = function () {
+      window._xG1 = function () {
         if (gameplayMods.freezeClock) { forceClockFrozen(activeMatch()); return; }
         return originalApplyTime.apply(this, arguments);
       };
-      window._Id1.__jaxHooked = true;
+      window._xG1.__jaxHooked = true;
     }
-    var originalTackle = window._f81;
+    var originalTackle = window._KA1;
     if (typeof originalTackle === "function" && !originalTackle.__jaxHooked) {
-      window._f81 = function () {
+      window._KA1 = function () {
         if (gameplayMods.noTackles) return;
         if (gameplayMods.autoStiffArm && arguments[0]) {
           var self = arguments[0];
-          if (self && (self._lT === true || self._lT === 1)) {
-            self._p51 = 2;
-            if (self._u51 !== undefined) self._u51 = 2;
+          if (self && (self._K71 === true || self._K71 === 1)) {
+            self._Gx1 = 2;
+            if (self._Rx1 !== undefined) self._Rx1 = 2;
           }
         }
         return originalTackle.apply(this, arguments);
       };
-      window._f81.__jaxHooked = true;
+      window._KA1.__jaxHooked = true;
     }
-    var originalCatch = window._j31;
+    var originalCatch = window._tv1;
     if (typeof originalCatch === "function" && !originalCatch.__jaxHooked) {
-      window._j31 = function (_bi, _ci) {
-        if (gameplayMods.noInterceptions && _bi && !_bi._lT) return 0;
+      window._tv1 = function (_dm, _em) {
+        if (gameplayMods.noInterceptions && _dm && !_dm._K71) return 0;
         return originalCatch.apply(this, arguments);
       };
-      window._j31.__jaxHooked = true;
+      window._tv1.__jaxHooked = true;
     }
-    var originalAim = window._k01;
+    var originalAim = window._rs1;
     if (typeof originalAim === "function" && !originalAim.__jaxHooked) {
-      window._k01 = function () {
+      window._rs1 = function () {
         if (!gameplayMods.infiniteQBThrowRange || typeof window.min !== "function") {
           return originalAim.apply(this, arguments);
         }
@@ -383,57 +383,57 @@
         try { return originalAim.apply(this, arguments); }
         finally { window.min = nativeMin; }
       };
-      window._k01.__jaxHooked = true;
+      window._rs1.__jaxHooked = true;
     }
-    var originalKick = window._y11;
+    var originalKick = window._Mt1;
     if (typeof originalKick === "function" && !originalKick.__jaxHooked) {
-      window._y11 = function () {
+      window._Mt1 = function () {
         if (gameplayMods.fieldGoalAimbot && arguments[0]) {
-          arguments[0]._D11 = 55;
-          arguments[0]._101 = 300;
+          arguments[0]._Rt1 = 55;
+          arguments[0]._es1 = 300;
         }
         return originalKick.apply(this, arguments);
       };
-      window._y11.__jaxHooked = true;
+      window._Mt1.__jaxHooked = true;
     }
   }
 
   function applyMatchControls() {
-    if (typeof window._si !== "function") return;
+    if (typeof window._Qm !== "function") return;
     try {
       installGameplayHooks();
-      var matches = window._si(71);
+      var matches = window._Qm(99);
       eachList(matches, function (match) {
-        if (!match || match._r11 === undefined || match._s11 === undefined || match._t11 === undefined) return;
+        if (!match || match._yt1 === undefined || match._zt1 === undefined || match._Oo === undefined) return;
         if (gameplayMods.freezeClock) forceClockFrozen(match);
         else frozenClock = null;
-        if (gameplayMods.unlimitedDowns && match._t11 >= 4 && match._t11 < 6) match._t11 = 1;
+        if (gameplayMods.unlimitedDowns && match._Oo >= 4 && match._Oo < 6) match._Oo = 1;
       });
       if (gameplayMods.infiniteStamina) {
         eachFieldPlayer(function (player) {
-          if (player._B51 !== undefined) player._B51 = 10;
-          if (player._7j && typeof window._Yi === "function") {
-            try { window._Yi(player._7j, "stamina", 10); } catch (err) {}
+          if (player._Fx1 !== undefined) player._Fx1 = 10;
+          if (player._4q && typeof window._yn === "function") {
+            try { window._yn(player._4q, "stamina", 10); } catch (err) {}
           }
         });
       }
       if (gameplayMods.autoStiffArm) {
         eachFieldPlayer(function (player) {
-          if (player && (player._lT === true || player._lT === 1)) {
-            if (player._p51 !== undefined && player._p51 < 2) player._p51 = 2;
-            if (player._u51 !== undefined) player._u51 = 2;
+          if (player && (player._K71 === true || player._K71 === 1)) {
+            if (player._Gx1 !== undefined && player._Gx1 < 2) player._Gx1 = 2;
+            if (player._Rx1 !== undefined) player._Rx1 = 2;
           }
         });
         applyAutoStiffArm();
       }
       try {
         eachFieldPlayer(function (player) {
-          if (!player || !player._7j) return;
-          if (!(player._lT === true || player._lT === 1)) return;
-          if (player._jaxBaseSpeed !== undefined && typeof window._Yi === "function") {
+          if (!player || !player._4q) return;
+          if (!(player._K71 === true || player._K71 === 1)) return;
+          if (player._jaxBaseSpeed !== undefined && typeof window._yn === "function") {
             try {
-              window._Yi(player._7j, "speed", player._jaxBaseSpeed);
-              if (player._jaxBaseMax !== undefined) window._Yi(player._7j, "max_speed", player._jaxBaseMax);
+              window._yn(player._4q, "speed", player._jaxBaseSpeed);
+              if (player._jaxBaseMax !== undefined) window._yn(player._4q, "max_speed", player._jaxBaseMax);
             } catch (e) {}
             delete player._jaxBaseSpeed;
             delete player._jaxBaseMax;
@@ -447,8 +447,8 @@
   window.setInterval(applyMatchControls, 33);
 
   function activeController() {
-    if (typeof window._si !== "function") return null;
-    var controllers = window._si(64);
+    if (typeof window._Qm !== "function") return null;
+    var controllers = window._Qm(98);
     if (!controllers) return null;
     if (controllers.length) return controllers[0];
     for (var key in controllers) {
@@ -458,17 +458,17 @@
   }
 
   function activeMatch() {
-    if (typeof window._si !== "function") return null;
-    var matches = window._si(71);
+    if (typeof window._Qm !== "function") return null;
+    var matches = window._Qm(99);
     var match = null;
     if (matches && matches.length) match = matches[0];
     else eachList(matches, function (item) { if (!match) match = item; });
-    if (!match || match._r11 === undefined || match._s11 === undefined || match._t11 === undefined) return null;
+    if (!match || match._yt1 === undefined || match._zt1 === undefined || match._Oo === undefined) return null;
     return match;
   }
 
   function setGamePaused(paused) {
-    if (typeof window._cg4 === "boolean") window._cg4 = paused;
+    if (typeof window._625 === "boolean") window._625 = paused;
   }
 
   function openMenu() {
@@ -793,28 +793,28 @@
       if (!match) { alert("You must be in a game."); return; }
       alert("Give TD is running now. Close the menu when you are ready.");
       var controller = activeController();
-      if (!controller || typeof window._hB !== "function") return;
+      if (!controller || typeof window._qY !== "function") return;
       clearGameDialogs(controller);
-      match._6F = 40;
-      match._l61 = 10;
-      match._UD = match._0z;
-      if (match._t11 >= 6) match._t11 = 1;
+      match._r11 = 40;
+      match._ky = 10;
+      match._Mo = match._No;
+      if (match._Oo >= 6) match._Oo = 1;
       setGamePaused(false);
-      window._hB(controller, controller, 1);
+      window._qY(controller, controller, 1);
     };
     document.getElementById("a-win-game").onclick = function () {
       var match = activeMatch();
       if (!match) { alert("You must be in a game."); return; }
       alert("Win Game is running now. Close the menu when you are ready.");
       var controller = activeController();
-      if (!controller || typeof window._5g1 !== "function") return;
-      if (match._Sb1 && match._0z !== undefined) {
-        var playerSide = match._0z;
+      if (!controller || typeof window._1J1 !== "function") return;
+      if (match._fE1 && match._No !== undefined) {
+        var playerSide = match._No;
         var opponentSide = playerSide ? 0 : 1;
-        match._Sb1[playerSide] = 67;
-        match._Sb1[opponentSide] = 0;
+        match._fE1[playerSide] = 67;
+        match._fE1[opponentSide] = 0;
       }
-      window._5g1(controller, controller);
+      window._1J1(controller, controller);
     };
   }
 
