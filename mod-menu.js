@@ -418,11 +418,127 @@
     return ordered;
   }
   function ovrClass(r) { return r === null ? "" : r >= 9 ? "g9" : r >= 8 ? "g8" : r >= 7 ? "g7" : "g6"; }
+
+  /* ---- game art: the runtime's asset table (window._W) lists every sprite's frames and the texture page they
+     live on (_c1[sprite]._l1 -> _el[frame] = atlas rect, _ml = page files, _Q03 = asset base URL). Portraits and
+     the panel/button/field skins are cut from the same pages the game draws from, so the menu shows the real
+     player faces and the real UI tiles instead of web styling. ---- */
+  var FACE_SHEETS = { 2: [179, 180, 181], 1: [182], 0: [183, 184, 185, 186, 187, 188, 188, 190, 191] }; /* skin -> sheet per face_y (the game's face-draw script) */
+  /* sprite id, frame, optional crop [top] and tint: the game ships its buttons / gradient in greyscale and
+     colours them when drawing, so we do the same (white outlines stay white, greys become the tint) */
+  var SKIN_SPRITES = {
+    imgField: { id: 1, cropTop: 24 },
+    imgBox: { id: 154 },
+    imgBtn: { id: 177, frame: 0, tint: [34, 64, 190] },
+    imgBtnOn: { id: 177, frame: 1, tint: [22, 44, 150] },
+    imgGrad: { id: 224, tint: [52, 96, 232], floor: 0.42 }
+  };
+  var atlasCache = {}, atlasWaiting = false, skinCss = null;
+  function assetBase() { return (typeof window._Q03 === "string" && window._Q03) ? window._Q03 : "html5game/"; }
+  function atlasImage(page) {
+    var W = window._W; if (!W || !W._ml || !W._ml[page]) return null;
+    var img = atlasCache[page];
+    if (!img) {
+      img = new Image(); img.crossOrigin = "anonymous"; atlasCache[page] = img;
+      img.onload = function () { if (atlasWaiting) { atlasWaiting = false; skinCss = null; try { if (document.getElementById("jax-lu").classList.contains("open")) renderLineup(); } catch (e) {} } };
+      img.src = assetBase() + W._ml[page];
+    }
+    if (img.complete && img.naturalWidth) return img;
+    atlasWaiting = true; return null;
+  }
+  function spriteFrame(id, frame) {
+    var W = window._W; if (!W || !W._c1 || !W._el) return null;
+    var sp = W._c1[id]; if (!sp || !sp._l1 || !sp._l1.length) return null;
+    var f = W._el[sp._l1[(frame || 0) % sp._l1.length]]; if (!f) return null;
+    return { page: f._ll, x: f.x, y: f.y, w: f._a2, h: f._b2, ox: f._fl || 0, oy: f._gl || 0, sw: f._jl, sh: f._kl };
+  }
+  function blit(ctx, img, f, scale) { ctx.imageSmoothingEnabled = false; ctx.drawImage(img, f.x, f.y, f.w, f.h, f.ox * scale, f.oy * scale, f.w * scale, f.h * scale); }
+  function faceFrame(p) { /* skin picks the sheet family, face_y the sheet, face_x the frame (same as the game) */
+    var skin = pget(p, "skin"), sheets = FACE_SHEETS[skin];
+    if (!sheets || typeof skin !== "number") return null;
+    var fy = pget(p, "face_y"), fx = pget(p, "face_x");
+    if (typeof fy !== "number" || fy < 0 || fy >= sheets.length) fy = 0;
+    var f = spriteFrame(sheets[fy], typeof fx === "number" ? fx : 0);
+    if (f) f.sprite = window._W._c1[sheets[fy]]._31;
+    return f;
+  }
+  var luFaceScale = 1; /* canvas px per sprite px for the 1x (32x36 game px) face boxes; re-derived from the canvas scale so faces stay crisp */
+  function portraitCanvas(p, scale) {
+    var c = document.createElement("canvas"), f = faceFrame(p);
+    c.className = "face" + (f ? "" : " none");
+    c.width = (f ? f.sw : 32) * scale; c.height = (f ? f.sh : 36) * scale;
+    if (!f) return c;
+    c.setAttribute("data-face", f.sprite);
+    var ctx = c.getContext("2d"); if (!ctx) return c;
+    var img = atlasImage(f.page); if (img) { try { blit(ctx, img, f, scale); } catch (e) {} }
+    return c;
+  }
+  /* panel / button / field / background skins as CSS variables on the menu root (flat CSS colours remain as the fallback) */
+  function applyGameSkin(el) {
+    if (!el) return;
+    if (skinCss) { applySkinVars(el, skinCss); return; }
+    var out = {}, ok = true;
+    Object.keys(SKIN_SPRITES).forEach(function (k) {
+      var v = SKIN_SPRITES[k], f = spriteFrame(v.id, v.frame || 0), img = f && atlasImage(f.page);
+      if (!f || !img) { ok = false; return; }
+      try {
+        var c = document.createElement("canvas"), top = v.cropTop || 0;
+        c.width = f.sw; c.height = f.sh - top;
+        var ctx = c.getContext("2d");
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, f.x, f.y + top, f.w, f.h - top, f.ox, Math.max(0, f.oy - top), f.w, f.h - top);
+        if (v.tint) {
+          var d = ctx.getImageData(0, 0, c.width, c.height), px = d.data, fl = v.floor || 0;
+          for (var i = 0; i < px.length; i += 4) {
+            if (!px[i + 3]) continue;
+            var lum = Math.max(px[i], px[i + 1], px[i + 2]) / 255;
+            if (lum >= 0.93 && !fl) continue; /* white outline */
+            var m = fl ? fl + (1 - fl) * lum : Math.min(1.35, Math.max(0.16, lum / 0.55));
+            px[i] = Math.min(255, v.tint[0] * m); px[i + 1] = Math.min(255, v.tint[1] * m); px[i + 2] = Math.min(255, v.tint[2] * m);
+          }
+          ctx.putImageData(d, 0, 0);
+        }
+        out[k] = "url(" + c.toDataURL("image/png") + ")";
+      } catch (e) { ok = false; }
+    });
+    if (!ok) return; /* a page is still loading: its onload re-renders and we get called again */
+    skinCss = out; applySkinVars(el, out);
+  }
+  function applySkinVars(el, vars) { Object.keys(vars).forEach(function (k) { el.style.setProperty("--" + k, vars[k]); }); }
+  /* the menu is a game screen: it sits exactly on the runtime's canvas rect and every CSS size is a multiple of
+     --u (= one 960x540 game pixel), so it follows the game's own fit / fullscreen like any in-game screen */
+  var LU_W = 960, LU_H = 540, luLastRect = null, luRaf = 0;
+  function syncLineupToCanvas() {
+    var el = document.getElementById("jax-lu"); if (!el) return;
+    var c = document.getElementById("canvas"), r = c && c.getBoundingClientRect ? c.getBoundingClientRect() : null;
+    if (!r || !r.width || !r.height) r = { left: 0, top: 0, width: window.innerWidth || LU_W, height: window.innerHeight || LU_H };
+    var sig = [r.left, r.top, r.width, r.height].map(function (v) { return Math.round(v); }).join(",");
+    if (sig !== luLastRect) {
+      luLastRect = sig;
+      el.style.left = r.left + "px"; el.style.top = r.top + "px"; el.style.width = r.width + "px"; el.style.height = r.height + "px";
+      el.style.setProperty("--u", (r.height / LU_H) + "px");
+    }
+    var u = r.height / LU_H, fs = Math.max(1, Math.round(u));
+    if (fs !== luFaceScale && el.classList.contains("open")) { luFaceScale = fs; renderLineup(); }
+  }
+  function lineupSyncLoop() {
+    var el = document.getElementById("jax-lu");
+    if (!el || !el.classList.contains("open")) { luRaf = 0; return; }
+    syncLineupToCanvas();
+    luRaf = window.requestAnimationFrame ? window.requestAnimationFrame(lineupSyncLoop) : setTimeout(lineupSyncLoop, 100);
+  }
+  function condInfo(p) {
+    var c = pget(p, "condition");
+    if (typeof c === "number" && c < 0) return { pct: 100, inj: true, text: "INJ" };
+    return { pct: Math.max(0, Math.min(100, Math.round((typeof c === "number" ? c : 0) * 100))), inj: false, text: "C " + (typeof c === "number" ? Math.round(c * 100) + "%" : "-") };
+  }
   function playerCard(p, posKey, cls, onClick) {
     var card = document.createElement("button"); card.type = "button"; card.tabIndex = -1;
     card.className = "pcard " + SIDE[posKey] + " " + cls + (isInjured(p) ? " inj" : "");
     card.setAttribute("data-cg", cgOf(POS_NUM[posKey])); card.setAttribute("data-p", String(p));
     var r = playerRating(p), c = pget(p, "condition");
+    var face = portraitCanvas(p, luFaceScale); card.appendChild(face);
+    var info = document.createElement("div"); info.className = "info"; card.appendChild(info);
     var top = document.createElement("div"); top.className = "top";
     var lab = document.createElement("span"); lab.className = "pos"; lab.textContent = posKey;
     var ovr = document.createElement("span"); ovr.className = "ovr " + ovrClass(r); ovr.textContent = r === null ? "-" : String(r);
@@ -438,10 +554,35 @@
     ctxt.textContent = (typeof c === "number" && c < 0) ? "INJ" : "C " + (typeof c === "number" ? Math.round(c * 100) + "%" : "-");
     st.appendChild(bar); st.appendChild(ctxt);
     var dp = depthOf(p); var tag = document.createElement("div"); tag.className = "tag"; tag.textContent = dp !== Infinity ? "SLOT " + dp : "AUTO";
-    card.appendChild(top); card.appendChild(nm); card.appendChild(st); card.appendChild(tag);
-    card.title = playerLabel(p) + " · " + posKey + " · OVR " + (r === null ? "-" : r);
+    info.appendChild(top); info.appendChild(nm); info.appendChild(st); info.appendChild(tag);
+    card.title = playerLabel(p) + " · " + posKey + " · OVR " + (r === null ? "-" : r) + " · " + (isInjured(p) ? "INJURED" : "CONDITION " + Math.round((typeof c === "number" ? c : 0) * 100) + "%");
     card.onclick = onClick;
     return card;
+  }
+  /* bench row: small face + name + OVR + condition */
+  function benchRow(p, posKey, onClick) {
+    var row = document.createElement("button"); row.type = "button"; row.tabIndex = -1;
+    row.className = "brow " + SIDE[posKey] + (isInjured(p) ? " inj" : "");
+    row.setAttribute("data-cg", cgOf(POS_NUM[posKey])); row.setAttribute("data-p", String(p));
+    var r = playerRating(p), ci = condInfo(p);
+    row.appendChild(portraitCanvas(p, luFaceScale));
+    var info = document.createElement("div"); info.className = "info";
+    var top = document.createElement("div"); top.className = "top";
+    var lab = document.createElement("span"); lab.className = "pos"; lab.textContent = posKey;
+    var ovr = document.createElement("span"); ovr.className = "ovr " + ovrClass(r); ovr.textContent = r === null ? "-" : String(r);
+    top.appendChild(lab); top.appendChild(ovr);
+    var nm = document.createElement("div"); nm.className = "nm"; nm.textContent = playerLabel(p);
+    var st = document.createElement("div"); st.className = "st";
+    var bar = document.createElement("div"); bar.className = "bar";
+    var fill = document.createElement("div"); fill.className = "fill" + (ci.inj ? " inj" : ""); fill.style.width = ci.pct + "%";
+    bar.appendChild(fill);
+    var ctxt = document.createElement("span"); ctxt.className = "ct"; ctxt.textContent = ci.text;
+    st.appendChild(bar); st.appendChild(ctxt);
+    info.appendChild(top); info.appendChild(nm); info.appendChild(st);
+    row.appendChild(info);
+    row.title = playerLabel(p) + " · " + posKey + " · OVR " + (r === null ? "-" : r);
+    row.onclick = onClick;
+    return row;
   }
   function emptySlot(posKey, onClick) {
     var card = document.createElement("button"); card.type = "button"; card.tabIndex = -1;
@@ -476,6 +617,7 @@
     if (!data.ctx) { meta.textContent = ""; board.innerHTML = '<div class="none">START OR LOAD A GAME FIRST</div>'; return; }
     var keys = LINEUP_ORDER.filter(function (k) { return data.groups[k] && data.groups[k].length; });
     if (!keys.length) { meta.textContent = userTeamName(data.ctx); board.innerHTML = '<div class="none">NO ROSTER YET</div>'; return; }
+    applyGameSkin(document.getElementById("jax-lu")); /* only now: this is what starts fetching the game's texture pages */
     var onField = 0, notPlaying = 0, manual = 0;
     keys.forEach(function (k) { var sp = lineupSplit(data.groups[k]); onField += sp.field.length; notPlaying += sp.out.length; data.groups[k].forEach(function (p) { if (depthOf(p) !== Infinity) manual++; }); });
 
@@ -506,7 +648,7 @@
       rst.title = "Reset " + CG_NAME[cgOf(POS_NUM[k])] + " to the game's auto order";
       rst.onclick = function () { lineupResetGroup(cgOf(POS_NUM[k])); };
       lab.appendChild(rst); grp.appendChild(lab);
-      s.out.forEach(function (p) { grp.appendChild(playerCard(p, k, "bcard", function () { lineupTap("bench", k, p); })); });
+      s.out.forEach(function (p) { grp.appendChild(benchRow(p, k, function () { lineupTap("bench", k, p); })); });
       bench.appendChild(grp);
     });
     if (!anyOut) { var none = document.createElement("div"); none.className = "none"; none.textContent = "EVERYONE IS ON THE FIELD"; bench.appendChild(none); }
@@ -514,7 +656,7 @@
 
     /* selection highlight: selected card, candidates of the same starter group, everything else dimmed */
     if (lineupSel) {
-      Array.from(board.querySelectorAll(".slot,.bcard,.pslot")).forEach(function (el) {
+      Array.from(board.querySelectorAll(".slot,.brow,.pslot")).forEach(function (el) {
         if (el.hasAttribute("data-p") && Number(el.getAttribute("data-p")) === lineupSel.p) el.classList.add("sel");
         else if (el.getAttribute("data-cg") === lineupSel.cg) el.classList.add("cand");
         else el.classList.add("dim");
@@ -590,6 +732,8 @@
     var el = document.getElementById("jax-lu"), dim = document.getElementById("jax-lu-dimmer");
     if (el) el.classList.add("open");
     if (dim) dim.classList.add("visible");
+    syncLineupToCanvas();
+    if (!luRaf) lineupSyncLoop();
     setGamePaused(true);
   }
   function closeLineup() {
@@ -624,6 +768,13 @@
     ["jax-lu-x", "jax-lu-done", "jax-lu-dimmer"].forEach(function (id) {
       var b = document.getElementById(id); if (b) b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); closeLineup(); };
     });
+    if (!window.__jaxLineupKeys) {
+      window.__jaxLineupKeys = true;
+      document.addEventListener("keydown", function (e) {
+        var el = document.getElementById("jax-lu");
+        if (el && el.classList.contains("open") && (e.key === "Escape" || e.keyCode === 27)) { e.preventDefault(); closeLineup(); }
+      });
+    }
     renderLineup();
   }
 
