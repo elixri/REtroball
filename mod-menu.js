@@ -192,28 +192,34 @@
         if (typeof window[name] === "function") keyPlayerOriginals[name] = window[name];
       });
     }
-    var registry = (window._W && window._W._rx2) || null;
+    var registry = (window._W && window._W._rx2) || null, applied = true, missing = false;
     KEY_PLAYER_FUNCS.concat([ROSTER_CARD_DRAW]).forEach(function (name) {
       var orig = keyPlayerOriginals[name];
-      if (!orig) return;
+      if (!orig) { missing = true; return; } /* not the mapped build: nothing to rebuild */
       var target = orig;
       var src = patchCapSource(fnSource(orig), n, name);
       if (src !== fnSource(orig)) {
-        try { target = (0, eval)("(" + src + ")"); } catch (e) { target = orig; }
+        try { target = (0, eval)("(" + src + ")"); } catch (e) { target = orig; } /* eval blocked by a CSP? */
       }
+      if (target === orig) applied = false;
       var prev = keyPlayerCurrent[name] || orig;
       if (registry && !ASSET_EVENTS[name]) { for (var j = 0; j < registry.length; j++) { if (registry[j] === prev) registry[j] = target; } }
       try { window[name] = target; } catch (e) {}
       keyPlayerCurrent[name] = target;
     });
     window.__jaxKeyPlayerCap = n;
-    window.__jaxAssetEventsInstalled = installAssetEvents();
-    if (!window.__jaxAssetEventsInstalled) { /* engine not started yet: keep trying for a while */
-      if (assetEventTimer) clearTimeout(assetEventTimer);
-      assetEventTries++;
-      if (assetEventTries < 120) assetEventTimer = setTimeout(function () { assetEventTimer = null; applyKeyPlayerCap(n); }, 250);
-    }
+    window.__jaxKeyPlayerCapApplied = missing ? "unsupported" : applied;
+    if (assetEventTimer) clearTimeout(assetEventTimer);
+    assetEventTimer = null; assetEventTries = 0;
+    retryAssetInstall(); /* only re-runs the asset install, never re-applies a stale cap */
+    paintStatus();
     return n;
+  }
+  function retryAssetInstall() {
+    window.__jaxAssetEventsInstalled = installAssetEvents();
+    if (window.__jaxAssetEventsInstalled) { paintStatus(); return; }
+    assetEventTries++; /* engine not started yet (no object pool): keep trying for ~30 s */
+    if (assetEventTries < 120) assetEventTimer = setTimeout(function () { assetEventTimer = null; retryAssetInstall(); }, 250);
   }
   window.__jaxApplyKeyPlayerCap = applyKeyPlayerCap; /* exposed for tests/debugging */
 
@@ -957,7 +963,17 @@
 
   /* Status line = hook state + live FPS (frames counted in the per-frame step wrapper). */
   var statusBase = "", fpsFrames = 0, fpsText = "";
-  function paintStatus() { if (statusEl) statusEl.textContent = statusBase + (fpsText ? "  ·  " + fpsText : ""); }
+  var modsSaved = true; /* the last localStorage write of the mod settings went through */
+  /* The roster cap the game is really running with, so a slider that did not stick is visible. */
+  function capText() {
+    var n = window.__jaxKeyPlayerCap; if (!n) return "";
+    var t = "CAP " + n;
+    if (window.__jaxKeyPlayerCapApplied === false) t += " (PATCH FAILED)";
+    else if (window.__jaxKeyPlayerCapApplied === "unsupported") t += " (NOT IN THIS BUILD)";
+    if (!modsSaved) t += " NOT SAVED";
+    return "  ·  " + t;
+  }
+  function paintStatus() { if (statusEl) statusEl.textContent = statusBase + capText() + (fpsText ? "  ·  " + fpsText : ""); }
   function setStatus(text) {
     statusBase = text || (typeof window._Qm === "function" ? "HOOKS: ACTIVE" : "HOOKS: NOT DETECTED");
     paintStatus();
@@ -981,10 +997,13 @@
     }
   } catch (err) {
     gameplayMods.playerSpeedMult = 1;
+    modsSaved = false; /* storage unreadable here: settings will not survive a reload, so say so */
   }
 
   function saveGameplayMods() {
-    localStorage.setItem(MOD_SETTINGS_KEY, JSON.stringify(gameplayMods));
+    try { localStorage.setItem(MOD_SETTINGS_KEY, JSON.stringify(gameplayMods)); modsSaved = true; }
+    catch (e) { modsSaved = false; } /* storage blocked (private mode / embedded preview): keep the value in memory, say so */
+    paintStatus();
   }
 
   function isTypingBox(el) {
@@ -1398,6 +1417,12 @@
       speedEl.value = gameplayMods.playerSpeedMult;
       document.getElementById("v-speed-label").textContent = Number(gameplayMods.playerSpeedMult).toFixed(1) + "x";
     }
+    var capEl = document.getElementById("v-keyPlayerCap"); /* always show the value the game is running with */
+    if (capEl) {
+      capEl.value = gameplayMods.keyPlayerCap;
+      var capOut = document.getElementById("v-keyPlayerCap-label"); if (capOut) capOut.textContent = gameplayMods.keyPlayerCap + " PLAYERS";
+    }
+    paintStatus();
   }
 
   function clearGameDialogs(controller) {
