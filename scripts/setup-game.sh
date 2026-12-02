@@ -1,11 +1,12 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Fetches the Retro Bowl game runtime (New Star Games' compiled GameMaker HTML5 build)
 # into ./html5game/, which is git-ignored. The runtime is NOT part of this repository:
 # only the mod layer (index.html + mod-menu.js) is. Source: the public fan repo this
 # project is based on.
 #
-# Usage: bash scripts/setup-game.sh
-set -euo pipefail
+# POSIX sh — runs with `sh`, `bash`, `dash`, `zsh`, Git Bash, WSL ...
+# Usage: sh scripts/setup-game.sh     (no shell? use: npm run setup  → scripts/setup-game.js)
+set -eu
 cd "$(dirname "$0")/.."
 
 UPSTREAM="https://github.com/jaxsonbunch/retro-bowl-modded"
@@ -15,7 +16,7 @@ if [ -f html5game/RetroBowl.js ]; then
 fi
 
 echo "Downloading game runtime from $UPSTREAM ..."
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d 2>/dev/null || mktemp -d -t retroball)"
 trap 'rm -rf "$TMP"' EXIT
 curl -fsSL "$UPSTREAM/archive/refs/heads/main.tar.gz" -o "$TMP/src.tar.gz"
 mkdir -p "$TMP/x"
@@ -27,6 +28,6 @@ if [ -z "$SRC" ]; then
 fi
 cp -R "$SRC" ./html5game
 # upstream's bundle ends with a stray `cpd;` statement (ReferenceError) followed by their speed
-# patch. We strip the stray line; the speed patch lives in mod-menu.js instead.
-sed -i '/^cpd;$/d' ./html5game/RetroBowl.js 2>/dev/null || true
-echo "Done: $(ls html5game | wc -l | tr -d ' ') files in html5game/. Now run: npm start  (or: python3 -m http.server 8000)"
+# patch. Strip the stray line (portable sed: no -i); the speed patch lives in mod-menu.js instead.
+sed '/^cpd;$/d' ./html5game/RetroBowl.js > "$TMP/RetroBowl.js" && cp "$TMP/RetroBowl.js" ./html5game/RetroBowl.js
+echo "Done: $(ls html5game | wc -l | tr -d ' ') files in html5game/. Now run: npm start"

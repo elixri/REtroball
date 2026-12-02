@@ -11,9 +11,11 @@ Based on [jaxsonbunch/retro-bowl-modded](https://github.com/jaxsonbunch/retro-bo
 ## Setup (one time)
 
 ```bash
-bash scripts/setup-game.sh      # or: npm run setup — downloads the game runtime into ./html5game (git-ignored)
-npm start                       # → node scripts/serve.js → http://localhost:8000
+npm run setup     # downloads the game runtime into ./html5game (git-ignored) — Windows/macOS/Linux, no bash needed
+npm start         # → node scripts/serve.js → http://localhost:8000
 ```
+
+(`sh scripts/setup-game.sh` does the same via curl+tar if you prefer a shell script.)
 
 The game must be served over HTTP (GameMaker HTML5 builds don't run from `file://`). The bundled
 server gzips the 4 MB runtime (~0.7 MB over the wire) and disables caching, which also matters in
@@ -61,7 +63,8 @@ The game's compiled functions are obfuscated (`_f81`, `_W31`, …). The ones alr
 index.html            game shell + mod panel markup/CSS
 mod-menu.js           mod registry, game hooks, profiles, snapshots, save editors
 saves/starter.json    optional starter save (from the original project)
-scripts/setup-game.sh fetches the game runtime into html5game/ (git-ignored)
+scripts/setup-game.js  downloads the game runtime into html5game/ (git-ignored) — npm run setup
+scripts/setup-game.sh  same, POSIX sh + curl + tar
 scripts/serve.js      zero-dependency static server with gzip (npm start)
 standalone/           a from-scratch original 8-bit football game (HTML5 canvas) — optional bonus, open standalone/standalone.html
 LICENSE               MIT (copyright notice of the original author preserved)

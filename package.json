@@ -1,9 +1,9 @@
 {
   "name": "retroball-modded",
   "version": "1.0.0",
-  "description": "RETROBALL — my own mod menu for Retro Bowl (fan project, based on retro-bowl-modded)",
+  "description": "RETROBALL \u2014 my own mod menu for Retro Bowl (fan project, based on retro-bowl-modded)",
   "scripts": {
-    "setup": "bash scripts/setup-game.sh",
+    "setup": "node scripts/setup-game.js",
     "start": "node scripts/serve.js",
     "dev": "node scripts/serve.js"
   },
