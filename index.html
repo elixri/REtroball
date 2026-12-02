@@ -87,6 +87,8 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 .fullbtn{width:100%;margin-top:4px}
 .quick button:active,.fullbtn:active{background:#0f2f8f}
 .two{display:flex;gap:6px;margin-top:6px}
+#jax-panel textarea{width:100%;height:104px;box-sizing:border-box;background:#0b1a4a;color:#9fe3ff;border:2px solid #fff;border-radius:6px;padding:6px;font-family:monospace;font-size:10px;line-height:1.3;resize:vertical;user-select:text;-webkit-user-select:text}
+#jax-panel .meta{display:block;margin-top:6px;font-size:7px;line-height:1.6;color:#cfe0ff;letter-spacing:0;word-break:break-all}
 .two button,.three button{
   flex:1;font-family:"Press Start 2P",monospace;font-size:10px;color:#fff;
   background:#163db0;border:2px solid #fff;border-radius:6px;padding:11px 4px;cursor:pointer
@@ -251,6 +253,22 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
         <button class="sq" type="button" id="snap-take" tabindex="-1" title="Snapshot current save">+</button>
       </div>
       <div id="snap-list" class="snaplist"></div>
+    </div>
+
+    <div class="sec">
+      <label>SAVE DATA <span class="meta" id="save-meta"></span></label>
+      <textarea id="save-data" spellcheck="false" autocomplete="off" wrap="off" placeholder="Paste a Retro Bowl save here:  [savegame] ..." tabindex="-1"></textarea>
+      <div class="two">
+        <button type="button" id="sd-refresh" tabindex="-1">REFRESH</button>
+        <button type="button" id="sd-copy" tabindex="-1">COPY</button>
+      </div>
+      <div class="two">
+        <button type="button" id="sd-loadfile" tabindex="-1">LOAD FILE</button>
+        <button type="button" id="sd-savefile" tabindex="-1">SAVE FILE</button>
+      </div>
+      <button class="fullbtn" type="button" id="sd-inject" tabindex="-1">INJECT + RELOAD GAME</button>
+      <button class="fullbtn" type="button" id="sd-starter" tabindex="-1">INJECT STARTER SAVE</button>
+      <input id="sd-file" type="file" accept=".ini,.txt,.save,.sav,.dat,.json,text/plain,application/json" style="display:none" tabindex="-1">
     </div>
 
     <div class="two">

@@ -502,6 +502,7 @@
 
   function openMenu() {
     uiState = 2;
+    sdRefresh();
     panel.classList.add("open");
     dimmer.classList.add("visible");
     openBtn.classList.add("hidden");
@@ -1010,6 +1011,68 @@
     e.target.value = "";
   };
   document.getElementById("a-reload").onclick = function () { location.reload(); };
+
+  /* ------------------------------------------------------------------ *
+   *  Save data injection: view / paste / file in+out of the raw INI save
+   *  (the game stores it in localStorage as "[savegame]\r\nkey=\"value\"..." text)
+   * ------------------------------------------------------------------ */
+  var sdBox = document.getElementById("save-data");
+  function sdRefresh() {
+    if (!sdBox) return;
+    sdBox.value = getSave();
+    var meta = document.getElementById("save-meta");
+    if (meta) meta.textContent = findSaveKey() + "  ·  " + (sdBox.value.length / 1024).toFixed(1) + " KB";
+  }
+  function looksLikeSave(s) { return /^\s*\[[a-z_]+\]/i.test(s) && /[\r\n]\s*[a-z_0-9]+\s*=/i.test(s); }
+  /* Accepts raw INI text, or a JSON export ({localStorage:{key:value}}) and picks the save inside. */
+  function textFromSave(text) {
+    var t = String(text || "").replace(/^\uFEFF/, "").trim();
+    if (t[0] === "{") {
+      try {
+        var ls = JSON.parse(t), ls = ls.localStorage || ls, best = "";
+        Object.keys(ls).forEach(function (k) {
+          if (/savedata/i.test(k) && typeof ls[k] === "string" && ls[k].length > best.length) best = ls[k];
+        });
+        if (best) return best;
+      } catch (e) {}
+    }
+    /* the game writes CRLF; textareas hand us LF — normalise so injected saves match native ones */
+    return /\r\n/.test(t) ? t : t.replace(/\r?\n/g, "\r\n");
+  }
+  function injectSave(text) {
+    text = textFromSave(text);
+    if (!text) { alert("Nothing to inject."); return; }
+    if (!looksLikeSave(text) && !confirm("This does not look like a Retro Bowl save (expected [savegame] INI text). Inject anyway?")) return;
+    setSave(text);
+    location.reload();
+  }
+  document.getElementById("sd-refresh").onclick = sdRefresh;
+  document.getElementById("sd-copy").onclick = function () {
+    sdBox.focus(); sdBox.select();
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(sdBox.value); else document.execCommand("copy"); } catch (e) { document.execCommand("copy"); }
+  };
+  document.getElementById("sd-savefile").onclick = function () {
+    var blob = new Blob([sdBox.value || getSave()], { type: "text/plain" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "retroball-save-" + new Date().toISOString().slice(0, 10) + ".ini";
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  };
+  document.getElementById("sd-loadfile").onclick = function () { document.getElementById("sd-file").click(); };
+  document.getElementById("sd-file").onchange = function (e) {
+    var f = e.target.files && e.target.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () { sdBox.value = textFromSave(String(r.result || "")); };
+    r.readAsText(f); e.target.value = "";
+  };
+  document.getElementById("sd-inject").onclick = function () { injectSave(sdBox.value); };
+  document.getElementById("sd-starter").onclick = function () {
+    fetch("saves/starter.json").then(function (r) { return r.text(); })
+      .then(function (t) { injectSave(t); })
+      .catch(function () { alert("Could not load saves/starter.json"); });
+  };
+  sdRefresh();
 
   window.addEventListener("keydown", function (e) {
     if (e.key === "Tab" && panel.classList.contains("open") && !isTypingBox(e.target)) e.preventDefault();
