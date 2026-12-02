@@ -43,8 +43,9 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
   it sits exactly on the game canvas and scales with it (fit / fullscreen), and it is skinned from the game's
   own pixel art — pitch, panel frames, buttons and background are cut from the game's texture pages at
   runtime, and every card shows the player's real face from the game's face sheets. Your starters stand in
-  formation — DEFENSE (DB · LB · DL) left of the line of scrimmage, OFFENSE (WR · TE · OL on the line, then
-  QB, RB, K) right of it — each as a card with position, OVR, name and condition; the bench (and injured
+  formation, laid out like a match with the offense on the left facing right — RB behind the QB, then the
+  line (WR · TE · OL) at the line of scrimmage, DL / LB / DB to the right of it, kickers (K and KP, the game's
+  own labels) last, as on the game's roster screen — each as a card with position, OVR, name and condition; the bench (and injured
   players) sit below in one framed group per position. Tap a spot, then a benched player (or the other way
   round) to put him on the field; tap two starters to swap their spots; an EMPTY spot means nobody of that
   position is on the field. ↺ on a bench group (or RESET ALL) returns to the game's own best-rated order.
@@ -59,7 +60,7 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 | Gameplay cheats: FG aimbot, no tackles, no interceptions | **Mod registry** — add a mod in one place (`MOD_CATEGORIES` in `mod-menu.js`) |
 | Player cheats: no fumbles / injuries, infinite throw range & stamina, auto stiff-arm, speed ×1–3 | **Mod profiles** — save / load / delete named sets of toggles |
 | Utilities: freeze clock, unlimited downs, give TD, win game | **Max key players** — raise the 10/12-player roster cap (slider 10–16, rebuilds the four cap-checking scripts) · **Save snapshots** — up to 6 named backups of the save, one-click restore |
-| | **Lineup · who is playing** — an in-game screen that opens when you press the game's ROSTER button: it covers the game canvas exactly and scales with it, skinned from the game's own art (pitch, frames, buttons, background) with the players' real faces. Starters on a pitch (defense left of the LOS, offense right, cards with position/OVR/name/condition), bench + injured below in framed groups. Tap a spot then a benched player (or vice versa) to put him on the field, tap two starters to swap spots, EMPTY spots show positions with nobody on the field. ↺ per group / RESET ALL = back to the game's auto (best-rated) order. Picks live on the players (saved with the game) and the engine puts them on the field at the next play. |
+| | **Lineup · who is playing** — an in-game screen that opens when you press the game's ROSTER button: it covers the game canvas exactly and scales with it, skinned from the game's own art (pitch, frames, buttons, background) with the players' real faces. Starters on a pitch (offense left facing right, defense right of the LOS, kickers last, cards with position/OVR/name/condition), bench + injured below in framed groups. Tap a spot then a benched player (or vice versa) to put him on the field, tap two starters to swap spots, EMPTY spots show positions with nobody on the field. ↺ per group / RESET ALL = back to the game's auto (best-rated) order. Picks live on the players (saved with the game) and the engine puts them on the field at the next play. |
 | Credits, salary cap, fans, morale, roster limit, draft picks, facilities editors | **Hook status line** — shows whether the game hooks attached |
 | Export / import all data as JSON, starter save | **Save data injection** — view / paste / copy / file-load the raw `[savegame]` INI, then INJECT + RELOAD (also accepts JSON exports and `.ini` files) |
 | | Rebranded panel, removed custom ticker text |

@@ -179,7 +179,7 @@
    *  The engine then tags them as starters and puts them on the field by itself. The flag lives
    *  on the player struct, which the game saves wholesale (ds_map_write), so it survives saves.
    * ------------------------------------------------------------------ */
-  var LINEUP_POS = ["QB", "OL", "TE", "RB", "WR", "DL", "LB", "DB", "K", "K", "?"];
+  var LINEUP_POS = ["QB", "OL", "TE", "RB", "WR", "DL", "LB", "DB", "KP", "K", "?"]; /* the game's own short labels: 8 = KP (kick placer), 9 = K (kicker) */
   var lineupOriginalY41 = null;
   function gmGet(arr, i) { return window._4n(arr, i); }
   function gmLen(arr) { return window._1n(arr); }
@@ -339,7 +339,7 @@
       if (typeof p !== "number") continue;
       var pos = posOf(p);
       if (pos < 0 || pos > 9) continue;
-      var key = pos === 8 || pos === 9 ? "K" : LINEUP_POS[pos];
+      var key = LINEUP_POS[pos];
       if (!groups[key]) groups[key] = [];
       groups[key].push(p);
     }
@@ -383,9 +383,14 @@
   window.__jaxLineup = { groups: lineupGroups, cgOf: cgOf, swap: lineupSwap, demote: lineupDemote, reset: lineupReset, promote: lineupPromote, retag: retagBackups, install: installLineupPatch, reorder: lineupReorder, depthOf: depthOf, materialise: lineupMaterialise, render: renderLineup };
 
   /* ---- lineup field UI: starters standing in formation on a pitch, bench below, tap to swap ---- */
-  var LINEUP_ORDER = ["QB", "OL", "TE", "RB", "WR", "DL", "LB", "DB", "K"];
-  var POS_NUM = { QB: 0, OL: 1, TE: 2, RB: 3, WR: 4, DL: 5, LB: 6, DB: 7, K: 8 };
-  var SIDE = { QB: "off", OL: "off", TE: "off", RB: "off", WR: "off", DL: "def", LB: "def", DB: "def", K: "st" };
+  /* Board order = the game's own roster order (position number ascending), laid out as a top-down formation
+     with the offense on the left facing right, exactly like a match: RB behind QB, then the line at the LOS;
+     DL on the line, LB behind, DB deeper; the kickers (K / KP) come last, as on the game's roster screen. */
+  var LINEUP_ORDER = ["QB", "OL", "TE", "RB", "WR", "DL", "LB", "DB", "K", "KP"];
+  var POS_NUM = { QB: 0, OL: 1, TE: 2, RB: 3, WR: 4, DL: 5, LB: 6, DB: 7, KP: 8, K: 9 };
+  var SIDE = { QB: "off", OL: "off", TE: "off", RB: "off", WR: "off", DL: "def", LB: "def", DB: "def", K: "st", KP: "st" };
+  var BENCH_KEY = { KP: "K" }; /* KP and K share one bench group (they are one starter group in the engine) */
+  var PITCH_COLUMNS = [["RB", ["RB"]], ["QB", ["QB"]], ["LINE (WR · TE · OL)", ["WR", "TE", "OL"]], ["DL", ["DL"]], ["LB", ["LB"]], ["DB", ["DB"]], ["K · KP", ["K", "KP"]]];
   var lineupSel = null; /* waiting for a partner: { kind:"slot"|"bench", pos:"WR", cg:"W", p:handle|null } */
   function isInjured(p) { return (pget(p, "condition") || 0) < 0; }
   /* Display order inside a position = the order the engine fills the slots: manual picks by depth, then roster order. */
@@ -623,32 +628,35 @@
 
     /* the pitch */
     var field = document.createElement("div"); field.className = "field";
-    field.appendChild(fieldColumn("DB", ["DB"], data.groups));
-    field.appendChild(fieldColumn("LB", ["LB"], data.groups));
-    field.appendChild(fieldColumn("DL", ["DL"], data.groups));
-    var los = document.createElement("div"); los.className = "los"; los.innerHTML = "<span>LOS</span>"; field.appendChild(los);
-    field.appendChild(fieldColumn("LINE (WR · TE · OL)", ["WR", "TE", "OL"], data.groups));
-    field.appendChild(fieldColumn("QB", ["QB"], data.groups));
-    field.appendChild(fieldColumn("RB", ["RB"], data.groups));
-    field.appendChild(fieldColumn("K", ["K"], data.groups));
-    var labD = document.createElement("div"); labD.className = "side def"; labD.textContent = "DEFENSE"; field.appendChild(labD);
-    var labO = document.createElement("div"); labO.className = "side off"; labO.textContent = "OFFENSE"; field.appendChild(labO);
+    var beforeLos = true;
+    PITCH_COLUMNS.forEach(function (col) {
+      if (beforeLos && col[0] === "DL") { var los = document.createElement("div"); los.className = "los"; los.innerHTML = "<span>LOS</span>"; field.appendChild(los); beforeLos = false; }
+      var cap = col[0];
+      if (col[0] === "K · KP") cap = col[1].filter(function (k) { return data.groups[k] && data.groups[k].length; }).join(" · ") || "K"; /* only the kicking slots that exist */
+      field.appendChild(fieldColumn(cap, col[1], data.groups));
+    });
+    var labO = document.createElement("div"); labO.className = "side off"; labO.textContent = "OFFENSE  →"; field.appendChild(labO);
+    var labD = document.createElement("div"); labD.className = "side def"; labD.textContent = "←  DEFENSE"; field.appendChild(labD);
     board.appendChild(field);
 
     /* the bench */
     var bench = document.createElement("div"); bench.className = "bench";
     var bh = document.createElement("div"); bh.className = "lsec"; bh.textContent = "NOT PLAYING  ·  BENCH + INJURED"; board.appendChild(bh);
-    var anyOut = false;
-    keys.forEach(function (k) {
-      var s = lineupSplit(data.groups[k]); if (!s.out.length) return;
+    var anyOut = false, benchKeys = [];
+    keys.forEach(function (k) { var bk = BENCH_KEY[k] || k; if (benchKeys.indexOf(bk) < 0) benchKeys.push(bk); });
+    benchKeys.forEach(function (bk) {
+      var posKeys = keys.filter(function (k) { return (BENCH_KEY[k] || k) === bk; }), out = [];
+      posKeys.forEach(function (k) { out = out.concat(lineupSplit(data.groups[k]).out); });
+      if (!out.length) return;
       anyOut = true;
+      var cg = cgOf(POS_NUM[bk]);
       var grp = document.createElement("div"); grp.className = "bgrp";
-      var lab = document.createElement("div"); lab.className = "blab"; lab.textContent = k;
+      var lab = document.createElement("div"); lab.className = "blab"; lab.textContent = posKeys.length > 1 ? posKeys.join(" · ") : bk;
       var rst = document.createElement("button"); rst.type = "button"; rst.tabIndex = -1; rst.className = "lreset"; rst.textContent = "\u21ba";
-      rst.title = "Reset " + CG_NAME[cgOf(POS_NUM[k])] + " to the game's auto order";
-      rst.onclick = function () { lineupResetGroup(cgOf(POS_NUM[k])); };
+      rst.title = "Reset " + CG_NAME[cg] + " to the game's auto order";
+      rst.onclick = function () { lineupResetGroup(cg); };
       lab.appendChild(rst); grp.appendChild(lab);
-      s.out.forEach(function (p) { grp.appendChild(benchRow(p, k, function () { lineupTap("bench", k, p); })); });
+      out.forEach(function (p) { grp.appendChild(benchRow(p, LINEUP_POS[posOf(p)], function () { lineupTap("bench", LINEUP_POS[posOf(p)], p); })); });
       bench.appendChild(grp);
     });
     if (!anyOut) { var none = document.createElement("div"); none.className = "none"; none.textContent = "EVERYONE IS ON THE FIELD"; bench.appendChild(none); }
