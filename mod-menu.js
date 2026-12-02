@@ -195,12 +195,21 @@
     return d;
   }
   function posOf(p) { var v = pget(p, "position"); return typeof v === "number" ? v : -1; }
-  /* Stable reorder: flagged players (by jax_depth) first inside their position group. */
+  /* s_tag_backups counts starters per GROUP with clamp(position,1,10): QB(0) and OL(1) land in the same
+     counter, KP(8)/KK(9) share one. So the depth chart that matters is per group, and a flagged OL can take
+     the spot of a second QB. Positions sort ascending, so group members are contiguous in the roster. */
+  function cgOf(pos) {
+    if (pos === 0 || pos === 1) return "Q";
+    if (pos === 8 || pos === 9) return "K";
+    return pos === 2 ? "T" : pos === 3 ? "R" : pos === 4 ? "W" : pos === 5 ? "D" : pos === 6 ? "L" : pos === 7 ? "B" : "X";
+  }
+  var CG_NAME = { Q: "QB/OL", T: "TE", R: "RB", W: "WR", D: "DL", L: "LB", B: "DB", K: "K", X: "?" };
+  /* Stable reorder: flagged players (by jax_depth) first inside their starter group. */
   function lineupReorder(handle) {
     var n = gmLen(handle), items = [], i, groups = [], res = [], g, flagged, rest, k;
     for (i = 0; i < n; i++) items.push(gmGet(handle, i));
     for (i = 0; i < items.length; i++) {
-      var pos = posOf(items[i]);
+      var pos = cgOf(posOf(items[i]));
       g = groups.length ? groups[groups.length - 1] : null;
       if (!g || g.pos !== pos) { g = { pos: pos, items: [] }; groups.push(g); }
       g.items.push(items[i]);
@@ -371,11 +380,13 @@
     if (idx <= 0 || idx >= list.length) return false;
     return lineupSwap(list, idx, idx - 1);
   }
-  window.__jaxLineup = { groups: lineupGroups, swap: lineupSwap, demote: lineupDemote, reset: lineupReset, promote: lineupPromote, retag: retagBackups, install: installLineupPatch, reorder: lineupReorder, depthOf: depthOf, materialise: lineupMaterialise, render: renderLineup };
+  window.__jaxLineup = { groups: lineupGroups, cgOf: cgOf, swap: lineupSwap, demote: lineupDemote, reset: lineupReset, promote: lineupPromote, retag: retagBackups, install: installLineupPatch, reorder: lineupReorder, depthOf: depthOf, materialise: lineupMaterialise, render: renderLineup };
 
-  /* ---- lineup board UI: the whole team sorted into ON THE FIELD / NOT PLAYING, one row per position ---- */
+  /* ---- lineup field UI: starters standing in formation on a pitch, bench below, tap to swap ---- */
   var LINEUP_ORDER = ["QB", "OL", "TE", "RB", "WR", "DL", "LB", "DB", "K"];
-  var lineupSel = null; /* a tapped starter waiting for his swap partner: { pos:"WR", p:handle } */
+  var POS_NUM = { QB: 0, OL: 1, TE: 2, RB: 3, WR: 4, DL: 5, LB: 6, DB: 7, K: 8 };
+  var SIDE = { QB: "off", OL: "off", TE: "off", RB: "off", WR: "off", DL: "def", LB: "def", DB: "def", K: "st" };
+  var lineupSel = null; /* waiting for a partner: { kind:"slot"|"bench", pos:"WR", cg:"W", p:handle|null } */
   function isInjured(p) { return (pget(p, "condition") || 0) < 0; }
   /* Display order inside a position = the order the engine fills the slots: manual picks by depth, then roster order. */
   function depthOrder(list) {
@@ -398,46 +409,64 @@
     }
     return { field: depthOrder(field), out: depthOrder(out) };
   }
-  function lineupChip(p, posKey, row) {
-    var chip = document.createElement("button");
-    chip.type = "button"; chip.tabIndex = -1;
-    chip.className = "chip" + (row === "out" ? " out" : "") + (isInjured(p) ? " inj" : "");
-    if (lineupSel && lineupSel.p === p) chip.className += " sel";
-    else if (lineupSel && lineupSel.pos !== posKey) chip.className += " dim"; /* can't swap across positions */
+  /* All players of one starter group (e.g. QB+OL) in roster order: the list swaps are materialised on. */
+  function cgList(groups, cg) {
+    var out = [];
+    Object.keys(groups).forEach(function (k) { if (cgOf(POS_NUM[k]) === cg) out.push.apply(out, groups[k]); });
+    var roster = userTeamContext()._sp, ordered = [], seen = [];
+    for (var i = 0; i < gmLen(roster); i++) { var p = gmGet(roster, i); if (out.indexOf(p) >= 0) ordered.push(p); }
+    return ordered;
+  }
+  function ovrClass(r) { return r === null ? "" : r >= 9 ? "g9" : r >= 8 ? "g8" : r >= 7 ? "g7" : "g6"; }
+  function playerCard(p, posKey, cls, onClick) {
+    var card = document.createElement("button"); card.type = "button"; card.tabIndex = -1;
+    card.className = "pcard " + SIDE[posKey] + " " + cls + (isInjured(p) ? " inj" : "");
+    card.setAttribute("data-cg", cgOf(POS_NUM[posKey])); card.setAttribute("data-p", String(p));
+    var r = playerRating(p), c = pget(p, "condition");
+    var top = document.createElement("div"); top.className = "top";
+    var lab = document.createElement("span"); lab.className = "pos"; lab.textContent = posKey;
+    var ovr = document.createElement("span"); ovr.className = "ovr " + ovrClass(r); ovr.textContent = r === null ? "-" : String(r);
+    top.appendChild(lab); top.appendChild(ovr);
     var nm = document.createElement("div"); nm.className = "nm"; nm.textContent = playerLabel(p);
     var st = document.createElement("div"); st.className = "st";
-    var ovr = document.createElement("span"); ovr.innerHTML = "OVR <b></b>";
-    var r = playerRating(p); ovr.querySelector("b").textContent = String(r === null ? "-" : r);
-    var cond = document.createElement("span"); var c = pget(p, "condition");
-    cond.innerHTML = "<b></b>"; cond.querySelector("b").textContent = (typeof c === "number" && c < 0) ? "INJ" : ("C " + (typeof c === "number" ? Math.round(c * 100) + "%" : "-"));
-    st.appendChild(ovr); st.appendChild(cond);
-    chip.appendChild(nm); chip.appendChild(st);
-    var tag = document.createElement("small"); var dp = depthOf(p);
-    tag.textContent = dp !== Infinity ? "D" + dp : "AUTO";
-    chip.appendChild(tag);
-    chip.title = row === "out"
-      ? "Tap: put him on the field (takes the last " + posKey + " slot). Or tap a starter first, then him, to replace that starter."
-      : "Tap: select him, then tap another " + posKey + " to swap slots or a bench player to replace him.";
-    chip.onclick = function () { lineupTap(posKey, p, row); };
-    return chip;
+    var bar = document.createElement("div"); bar.className = "bar";
+    var fill = document.createElement("div"); fill.className = "fill";
+    if (typeof c === "number" && c < 0) { fill.className += " inj"; fill.style.width = "100%"; }
+    else fill.style.width = Math.max(0, Math.min(100, Math.round((typeof c === "number" ? c : 0) * 100))) + "%";
+    bar.appendChild(fill);
+    var ctxt = document.createElement("span"); ctxt.className = "ct";
+    ctxt.textContent = (typeof c === "number" && c < 0) ? "INJ" : "C " + (typeof c === "number" ? Math.round(c * 100) + "%" : "-");
+    st.appendChild(bar); st.appendChild(ctxt);
+    var dp = depthOf(p); var tag = document.createElement("div"); tag.className = "tag"; tag.textContent = dp !== Infinity ? "SLOT " + dp : "AUTO";
+    card.appendChild(top); card.appendChild(nm); card.appendChild(st); card.appendChild(tag);
+    card.title = playerLabel(p) + " · " + posKey + " · OVR " + (r === null ? "-" : r);
+    card.onclick = onClick;
+    return card;
   }
-  function lineupRow(posKey, list, row, withReset) {
-    var wrap = document.createElement("div"); wrap.className = "lrow";
-    var lab = document.createElement("div"); lab.className = "lpos"; lab.textContent = posKey;
-    var chips = document.createElement("div"); chips.className = "lchips";
-    if (!list.length) { var none = document.createElement("div"); none.className = "none"; none.textContent = "—"; chips.appendChild(none); }
-    for (var i = 0; i < list.length; i++) chips.appendChild(lineupChip(list[i], posKey, row));
-    wrap.appendChild(lab); wrap.appendChild(chips);
-    if (withReset) {
-      var rst = document.createElement("button"); rst.type = "button"; rst.tabIndex = -1; rst.className = "lreset"; rst.textContent = "\u21ba";
-      rst.title = "Reset " + posKey + ": back to the game's auto order (best rated start)";
-      rst.onclick = function () { lineupResetPos(posKey); };
-      wrap.appendChild(rst);
-    }
-    return wrap;
+  function emptySlot(posKey, onClick) {
+    var card = document.createElement("button"); card.type = "button"; card.tabIndex = -1;
+    card.className = "pslot " + SIDE[posKey];
+    card.setAttribute("data-cg", cgOf(POS_NUM[posKey]));
+    var lab = document.createElement("div"); lab.className = "pos"; lab.textContent = posKey;
+    var q = document.createElement("div"); q.className = "q"; q.textContent = "EMPTY";
+    card.appendChild(lab); card.appendChild(q);
+    card.title = "Nobody at " + posKey + " is on the field. Tap, then pick a benched " + CG_NAME[cgOf(POS_NUM[posKey])] + " player.";
+    card.onclick = onClick;
+    return card;
   }
-  function lineupSection(title) {
-    var h = document.createElement("div"); h.className = "lsec"; h.textContent = title; return h;
+  function fieldColumn(cap, posKeys, groups) {
+    var col = document.createElement("div"); col.className = "fcol";
+    var c = document.createElement("div"); c.className = "cap"; c.textContent = cap; col.appendChild(c);
+    var any = false, have = false;
+    posKeys.forEach(function (k) {
+      var list = groups[k]; if (!list) return;
+      have = true;
+      var s = lineupSplit(list);
+      s.field.forEach(function (p) { any = true; col.appendChild(playerCard(p, k, "slot", function () { lineupTap("slot", k, p); })); });
+      if (!s.field.length) col.appendChild(emptySlot(k, function () { lineupTap("slot", k, null); })); /* position has players, none on the field */
+    });
+    if (!have) col.appendChild(emptySlot(posKeys[0], function () { lineupTap("slot", posKeys[0], null); })); /* nobody on the roster at all */
+    return col;
   }
   function renderLineup() {
     var board = document.getElementById("lineup-board"), meta = document.getElementById("lineup-meta"), hint = document.getElementById("lineup-hint");
@@ -448,66 +477,111 @@
     var keys = LINEUP_ORDER.filter(function (k) { return data.groups[k] && data.groups[k].length; });
     if (!keys.length) { meta.textContent = userTeamName(data.ctx); board.innerHTML = '<div class="none">NO ROSTER YET</div>'; return; }
     var onField = 0, notPlaying = 0, manual = 0;
-    board.appendChild(lineupSection("ON THE FIELD"));
-    keys.forEach(function (k) {
-      var s = lineupSplit(data.groups[k]);
-      onField += s.field.length; notPlaying += s.out.length;
-      data.groups[k].forEach(function (p) { if (depthOf(p) !== Infinity) manual++; });
-      board.appendChild(lineupRow(k, s.field, "field", true));
-    });
-    board.appendChild(lineupSection("NOT PLAYING"));
+    keys.forEach(function (k) { var sp = lineupSplit(data.groups[k]); onField += sp.field.length; notPlaying += sp.out.length; data.groups[k].forEach(function (p) { if (depthOf(p) !== Infinity) manual++; }); });
+
+    /* the pitch */
+    var field = document.createElement("div"); field.className = "field";
+    field.appendChild(fieldColumn("DB", ["DB"], data.groups));
+    field.appendChild(fieldColumn("LB", ["LB"], data.groups));
+    field.appendChild(fieldColumn("DL", ["DL"], data.groups));
+    var los = document.createElement("div"); los.className = "los"; los.innerHTML = "<span>LOS</span>"; field.appendChild(los);
+    field.appendChild(fieldColumn("LINE (WR · TE · OL)", ["WR", "TE", "OL"], data.groups));
+    field.appendChild(fieldColumn("QB", ["QB"], data.groups));
+    field.appendChild(fieldColumn("RB", ["RB"], data.groups));
+    field.appendChild(fieldColumn("K", ["K"], data.groups));
+    var labD = document.createElement("div"); labD.className = "side def"; labD.textContent = "DEFENSE"; field.appendChild(labD);
+    var labO = document.createElement("div"); labO.className = "side off"; labO.textContent = "OFFENSE"; field.appendChild(labO);
+    board.appendChild(field);
+
+    /* the bench */
+    var bench = document.createElement("div"); bench.className = "bench";
+    var bh = document.createElement("div"); bh.className = "lsec"; bh.textContent = "NOT PLAYING  ·  BENCH + INJURED"; board.appendChild(bh);
     var anyOut = false;
     keys.forEach(function (k) {
-      var s = lineupSplit(data.groups[k]);
-      if (!s.out.length) return;
+      var s = lineupSplit(data.groups[k]); if (!s.out.length) return;
       anyOut = true;
-      board.appendChild(lineupRow(k, s.out, "out", false));
+      var grp = document.createElement("div"); grp.className = "bgrp";
+      var lab = document.createElement("div"); lab.className = "blab"; lab.textContent = k;
+      var rst = document.createElement("button"); rst.type = "button"; rst.tabIndex = -1; rst.className = "lreset"; rst.textContent = "\u21ba";
+      rst.title = "Reset " + CG_NAME[cgOf(POS_NUM[k])] + " to the game's auto order";
+      rst.onclick = function () { lineupResetGroup(cgOf(POS_NUM[k])); };
+      lab.appendChild(rst); grp.appendChild(lab);
+      s.out.forEach(function (p) { grp.appendChild(playerCard(p, k, "bcard", function () { lineupTap("bench", k, p); })); });
+      bench.appendChild(grp);
     });
-    if (!anyOut) { var none = document.createElement("div"); none.className = "none"; none.textContent = "EVERYONE IS ON THE FIELD"; board.appendChild(none); }
+    if (!anyOut) { var none = document.createElement("div"); none.className = "none"; none.textContent = "EVERYONE IS ON THE FIELD"; bench.appendChild(none); }
+    board.appendChild(bench);
+
+    /* selection highlight: selected card, candidates of the same starter group, everything else dimmed */
+    if (lineupSel) {
+      Array.from(board.querySelectorAll(".slot,.bcard,.pslot")).forEach(function (el) {
+        if (el.hasAttribute("data-p") && Number(el.getAttribute("data-p")) === lineupSel.p) el.classList.add("sel");
+        else if (el.getAttribute("data-cg") === lineupSel.cg) el.classList.add("cand");
+        else el.classList.add("dim");
+      });
+    }
     meta.textContent = userTeamName(data.ctx) + "  ·  " + onField + " ON THE FIELD  ·  " + notPlaying + " NOT PLAYING";
-    if (lineupSel) hint.textContent = playerLabel(lineupSel.p) + " SELECTED · NOW TAP THE " + lineupSel.pos + " HE SHOULD SWAP WITH (OR TAP HIM AGAIN TO CANCEL).";
-    else hint.textContent = "TAP SOMEONE NOT PLAYING TO PUT HIM ON THE FIELD · TAP A STARTER FIRST TO CHOOSE WHO HE REPLACES · D# = SLOT ORDER, C = CONDITION" + (manual ? " · " + manual + " SLOT(S) SET BY YOU" : " · AUTO ORDER");
+    if (lineupSel && lineupSel.kind === "slot" && lineupSel.p !== null) hint.textContent = playerLabel(lineupSel.p) + " SELECTED · TAP A BENCHED " + CG_NAME[lineupSel.cg] + " PLAYER TO PUT HIM HERE, OR ANOTHER " + CG_NAME[lineupSel.cg] + " SPOT TO SWAP.";
+    else if (lineupSel && lineupSel.kind === "slot") hint.textContent = "PICK A BENCHED " + CG_NAME[lineupSel.cg] + " PLAYER BELOW TO FILL THE " + lineupSel.pos + " SPOT.";
+    else if (lineupSel && lineupSel.kind === "bench") hint.textContent = playerLabel(lineupSel.p) + " SELECTED · TAP THE " + CG_NAME[lineupSel.cg] + " SPOT ON THE FIELD HE TAKES.";
+    else hint.textContent = "TAP A SPOT ON THE FIELD, THEN A BENCHED PLAYER (OR THE OTHER WAY ROUND) · " + (manual ? manual + " SPOT(S) SET BY YOU" : "AUTO ORDER: BEST RATED START");
   }
   function lineupCommit(msg) {
     retagBackups();
     lineupSel = null;
     renderLineup();
     var hint = document.getElementById("lineup-hint");
-    if (hint && msg) hint.textContent = msg;
+    if (hint && msg) hint.textContent = msg + " ON THE FIELD AT THE NEXT PLAY.";
   }
-  function lineupTap(posKey, p, row) {
+  function lineupSwapPlayers(groups, a, b) { /* both must be in the same starter group */
+    var list = cgList(groups, cgOf(posOf(a)));
+    return lineupSwap(list, list.indexOf(a), list.indexOf(b));
+  }
+  function lineupTap(kind, posKey, p) {
     var data = lineupGroups();
     if (!data.ctx) return;
-    var list = data.groups[posKey]; if (!list) return;
-    if (lineupSel && lineupSel.pos !== posKey) lineupSel = null;
-    var s = lineupSplit(list), hint = document.getElementById("lineup-hint");
-    if (row === "out") {
-      if (lineupSel) {
-        var sel = lineupSel.p;
-        if (lineupSwap(list, list.indexOf(sel), list.indexOf(p))) { lineupCommit(playerLabel(p) + " REPLACES " + playerLabel(sel) + " AT " + posKey + ". ON THE FIELD AT THE NEXT PLAY."); return; }
+    var cg = cgOf(POS_NUM[posKey]);
+    if (lineupSel && lineupSel.cg !== cg) lineupSel = null;
+    var hint = document.getElementById("lineup-hint");
+    if (kind === "slot") {
+      if (lineupSel && lineupSel.kind === "bench") {           /* bench player chosen, now the spot */
+        var taken = p;
+        if (taken === null) {                                    /* empty spot: he takes the group's last spot */
+          var g = cgList(data.groups, cg), last = null;
+          for (var i = g.length - 1; i >= 0 && !last; i--) if (!pget(g[i], "backup") && !isInjured(g[i])) last = g[i];
+          if (last && lineupSwapPlayers(data.groups, last, lineupSel.p)) { lineupCommit(playerLabel(lineupSel.p) + " IS ON THE FIELD (IN FOR " + playerLabel(last) + ")"); return; }
+          if (hint) hint.textContent = "NOBODY TO SWAP WITH IN " + CG_NAME[cg] + "."; return;
+        }
+        if (lineupSwapPlayers(data.groups, taken, lineupSel.p)) { lineupCommit(playerLabel(lineupSel.p) + " IN FOR " + playerLabel(taken)); return; }
+        if (hint) hint.textContent = "THOSE TWO CANNOT BE SWAPPED."; return;
       }
-      if (!s.field.length) { if (hint) hint.textContent = "NO HEALTHY " + posKey + " ON THE FIELD - NOTHING TO SWAP WITH."; return; }
-      var last = s.field[s.field.length - 1];
-      if (lineupSwap(list, list.indexOf(last), list.indexOf(p))) lineupCommit(playerLabel(p) + " IS NOW ON THE FIELD AT " + posKey + " (IN FOR " + playerLabel(last) + ").");
+      if (lineupSel && lineupSel.kind === "slot" && lineupSel.p && p && lineupSel.p !== p) {
+        var a = lineupSel.p;
+        if (lineupSwapPlayers(data.groups, a, p)) { lineupCommit(playerLabel(p) + " AND " + playerLabel(a) + " SWAPPED SPOTS"); return; }
+      }
+      lineupSel = (lineupSel && lineupSel.kind === "slot" && lineupSel.p === p) ? null : { kind: "slot", pos: posKey, cg: cg, p: p };
+      renderLineup();
       return;
     }
-    /* starter tapped */
-    if (lineupSel && lineupSel.p !== p) {
-      var a = lineupSel.p;
-      if (lineupSwap(list, list.indexOf(a), list.indexOf(p))) { lineupCommit(playerLabel(p) + " AND " + playerLabel(a) + " SWAPPED SLOTS AT " + posKey + "."); return; }
+    /* bench card */
+    if (lineupSel && lineupSel.kind === "slot") {
+      if (lineupSel.p) { var s2 = lineupSel.p; if (lineupSwapPlayers(data.groups, s2, p)) { lineupCommit(playerLabel(p) + " IN FOR " + playerLabel(s2)); return; } }
+      else { var g2 = cgList(data.groups, cg), last2 = null; for (var j = g2.length - 1; j >= 0 && !last2; j--) if (!pget(g2[j], "backup") && !isInjured(g2[j])) last2 = g2[j];
+        if (last2 && lineupSwapPlayers(data.groups, last2, p)) { lineupCommit(playerLabel(p) + " IS ON THE FIELD (IN FOR " + playerLabel(last2) + ")"); return; } }
+      if (hint) hint.textContent = "NO SPOT TO TAKE IN " + CG_NAME[cg] + "."; return;
     }
-    lineupSel = (lineupSel && lineupSel.p === p) ? null : { pos: posKey, p: p };
+    lineupSel = (lineupSel && lineupSel.kind === "bench" && lineupSel.p === p) ? null : { kind: "bench", pos: posKey, cg: cg, p: p };
     renderLineup();
   }
   function lineupResetAll() {
     var data = lineupGroups();
     Object.keys(data.groups).forEach(function (k) { lineupReset(data.groups[k]); });
-    lineupCommit("ALL SLOTS BACK TO THE GAME'S AUTO ORDER (BEST RATED START).");
+    lineupCommit("ALL SPOTS BACK TO THE GAME'S AUTO ORDER (BEST RATED START).");
   }
-  function lineupResetPos(posKey) {
+  function lineupResetGroup(cg) {
     var data = lineupGroups();
-    if (data.groups[posKey]) lineupReset(data.groups[posKey]);
-    lineupCommit(posKey + " BACK TO AUTO ORDER (BEST RATED START).");
+    Object.keys(data.groups).forEach(function (k) { if (cgOf(POS_NUM[k]) === cg) lineupReset(data.groups[k]); });
+    lineupCommit(CG_NAME[cg] + " BACK TO AUTO ORDER (BEST RATED START).");
   }
   /* Standalone menu: opened by the game's own ROSTER button (see installRosterButtonHook) or from the mod menu. */
   function openLineup() {
