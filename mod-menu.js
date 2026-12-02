@@ -28,6 +28,12 @@
       { id: "autoStiffArm", label: "AUTO STIFF ARM" },
       { id: "playerSpeedMult", label: "PLAYER SPEED", type: "range", min: 1, max: 3, step: 0.1, def: 1 }
     ] },
+    { title: "ROSTER", mods: [
+      { id: "keyPlayerCap", label: "MAX KEY PLAYERS", type: "range", min: 10, max: 16, step: 2, def: 10,
+        fmt: function (v) { return v + " PLAYERS"; },
+        hint: "GAME DEFAULT 10 (12 WITH THE $200M SALARY-CAP OPTION). PER-POSITION LIMITS STILL APPLY; THE ROSTER SCREEN GETS TIGHT ABOVE 12.",
+        apply: function (v) { applyKeyPlayerCap(v); } }
+    ] },
     { title: "GAME UTILITIES", mods: [
       { id: "freezeClock", label: "FREEZE CLOCK" },
       { id: "unlimitedDowns", label: "UNLIMITED DOWNS" }
@@ -93,6 +99,7 @@
     GameMaker_Init();
     installGameplayHooks();
     installSpeedPatch();
+    applyKeyPlayerCap(gameplayMods.keyPlayerCap);
     setStatus();
     setTimeout(hideBootWhenReady, 12000); /* fallback */
   }
@@ -107,6 +114,54 @@
     }
     boot();
   });
+
+  /* ------------------------------------------------------------------ *
+   *  Max key players ("star" players). The game hard-codes the cap at 10 (12 with the
+   *  $200M salary-cap option) as a local in four scripts: _7R (signing check), _FL1 (free
+   *  agency), _k61 (free-agent list layout) and _4b (roster screen layout, rows = cap/2).
+   *  We rebuild those functions from their own source with the cap replaced and re-bind them
+   *  globally and in the runtime's script registry (_W._rx2). Instances created afterwards bind
+   *  the patched versions, so this is applied at boot, before any instance exists.
+   * ------------------------------------------------------------------ */
+  var KEY_PLAYER_FUNCS = ["_7R", "_FL1", "_k61", "_4b"];
+  var keyPlayerOriginals = null, keyPlayerCurrent = {};
+  function patchCapSource(src, n) {
+    return src
+      .replace(/\bvar _8R = \(yyfgreater\([^;\n]*\? 12 : 10\);/g, "var _8R = " + n + ";")
+      .replace(/\bvar _8R = 10;/g, "var _8R = " + n + ";")
+      .replace(/\b_8R = 12\b/g, "_8R = " + n);
+  }
+  function fnSource(fn) { return Function.prototype.toString.call(fn); }
+  function applyKeyPlayerCap(value) {
+    var n = Math.round(Number(value) || 10);
+    n = Math.max(10, Math.min(16, n));
+    if (n % 2) n += 1;
+    if (!keyPlayerOriginals) {
+      keyPlayerOriginals = {};
+      KEY_PLAYER_FUNCS.forEach(function (name) {
+        if (typeof window[name] === "function") keyPlayerOriginals[name] = window[name];
+      });
+    }
+    var registry = (window._W && window._W._rx2) || null;
+    KEY_PLAYER_FUNCS.forEach(function (name) {
+      var orig = keyPlayerOriginals[name];
+      if (!orig) return;
+      var target = orig;
+      if (n > 12) {
+        var src = patchCapSource(fnSource(orig), n);
+        if (src !== fnSource(orig)) {
+          try { target = (0, eval)("(" + src + ")"); } catch (e) { target = orig; }
+        }
+      }
+      var prev = keyPlayerCurrent[name] || orig;
+      if (registry) { for (var j = 0; j < registry.length; j++) { if (registry[j] === prev) registry[j] = target; } }
+      try { window[name] = target; } catch (e) {}
+      keyPlayerCurrent[name] = target;
+    });
+    window.__jaxKeyPlayerCap = n;
+    return n;
+  }
+  window.__jaxApplyKeyPlayerCap = applyKeyPlayerCap; /* exposed for tests/debugging */
 
   /* Player-speed patch (from the original project; it was appended to the game bundle there and
      never ran because of a stray identifier before it). Wraps the runtime's per-frame step. */
@@ -654,6 +709,12 @@
           var lab = document.createElement("label");
           lab.style.cssText = "display:block;margin:12px 0 4px;font-size:9px";
           lab.textContent = m.label;
+          if (m.hint) {
+            var hint = document.createElement("div");
+            hint.style.cssText = "font-size:7px;line-height:1.7;color:#cfe0ff;margin:-2px 0 6px";
+            hint.textContent = m.hint;
+            box.appendChild(hint);
+          }
           var row = document.createElement("div");
           row.style.cssText = "display:flex;align-items:center;gap:10px;margin-bottom:10px";
           var range = document.createElement("input");
@@ -662,14 +723,16 @@
           range.style.cssText = "flex:1;accent-color:#fff";
           var out = document.createElement("span");
           out.id = "v-" + m.id + "-label"; out.style.cssText = "font-size:9px;min-width:32px";
-          out.textContent = Number(gameplayMods[m.id]).toFixed(1) + "x";
+          var fmt = m.fmt || function (v) { return v.toFixed(1) + "x"; };
+          out.textContent = fmt(Number(gameplayMods[m.id]));
           range.oninput = function () {
             var v = parseFloat(this.value);
             if (isNaN(v)) v = m.def;
             v = Math.max(m.min, Math.min(v, m.max));
             gameplayMods[m.id] = v;
-            out.textContent = v.toFixed(1) + "x";
+            out.textContent = fmt(v);
             saveGameplayMods();
+            if (typeof m.apply === "function") { try { m.apply(v); } catch (e) {} }
           };
           row.appendChild(range); row.appendChild(out);
           box.appendChild(lab); box.appendChild(row);

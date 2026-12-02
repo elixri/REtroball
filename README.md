@@ -46,7 +46,7 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 | --- | --- |
 | Gameplay cheats: FG aimbot, no tackles, no interceptions | **Mod registry** — add a mod in one place (`MOD_CATEGORIES` in `mod-menu.js`) |
 | Player cheats: no fumbles / injuries, infinite throw range & stamina, auto stiff-arm, speed ×1–3 | **Mod profiles** — save / load / delete named sets of toggles |
-| Utilities: freeze clock, unlimited downs, give TD, win game | **Save snapshots** — up to 6 named backups of the save, one-click restore |
+| Utilities: freeze clock, unlimited downs, give TD, win game | **Max key players** — raise the 10/12-player roster cap (slider 10–16, rebuilds the four cap-checking scripts) · **Save snapshots** — up to 6 named backups of the save, one-click restore |
 | Credits, salary cap, fans, morale, roster limit, draft picks, facilities editors | **Hook status line** — shows whether the game hooks attached |
 | Export / import all data as JSON, starter save | **Save data injection** — view / paste / copy / file-load the raw `[savegame]` INI, then INJECT + RELOAD (also accepts JSON exports and `.ini` files) |
 | | Rebranded panel, removed custom ticker text |
