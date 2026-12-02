@@ -29,6 +29,7 @@ their player-speed patch. `setup-game.sh` strips that line and the speed patch l
 
 ## Using the mod menu
 
+- **⛶ FULLSCREEN** button (bottom-left) or **F** renders the game at full window size — the way it's meant to be seen.
 - **MOD MENU** button (top-right) opens the panel, **X** closes it, **/** hides/shows everything.
 - Toggles take effect immediately. Save edits (credits, salary cap, fans, roster, draft picks,
   facilities) are written to the save and show after **RELOAD GAME**.
