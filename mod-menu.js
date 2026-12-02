@@ -29,9 +29,9 @@
       { id: "playerSpeedMult", label: "PLAYER SPEED", type: "range", min: 1, max: 3, step: 0.1, def: 1 }
     ] },
     { title: "ROSTER", mods: [
-      { id: "keyPlayerCap", label: "MAX KEY PLAYERS", type: "range", min: 10, max: 16, step: 2, def: 10,
+      { id: "keyPlayerCap", label: "MAX KEY PLAYERS", type: "range", min: 10, max: 24, step: 2, def: 10,
         fmt: function (v) { return v + " PLAYERS"; },
-        hint: "THE GAME'S OWN CAP IS 10 BUT GOES TO 12 WHEN THE SALARY CAP IS OVER $150M (THE STARTER SAVE). THIS VALUE ALWAYS WINS: 10 = A REAL 10-MAN ROSTER. PER-POSITION LIMITS STILL APPLY; THE ROSTER SCREEN GETS TIGHT ABOVE 12.",
+        hint: "THE GAME'S OWN CAP IS 10, OR 12 WHEN THE SALARY CAP IS OVER $150M; THIS VALUE ALWAYS WINS, UP TO 24. ABOVE 14 THE GAME'S ROSTER PAGE SHRINKS ITS CARDS SO EVERYONE FITS IN 2 ROWS. PER-POSITION LIMITS STILL APPLY.",
         apply: function (v) { applyKeyPlayerCap(v); } }
     ] },
     { title: "GAME UTILITIES", mods: [
@@ -119,50 +119,100 @@
 
   /* ------------------------------------------------------------------ *
    *  Max key players ("star" players). The game works the cap out from the salary-cap option:
-   *  10 with the $150M option, 12 with anything above $150M - hard-coded as a local in four
-   *  scripts (_7R signing check, _FL1 free agency, _k61 free-agent list layout, _4b roster
-   *  screen layout, rows = cap/2) and as bare 12/10 literals in the hub's signing check
-   *  (_n41). We rebuild those functions from their own source with the cap replaced and
-   *  re-bind them globally and in the runtime's script registry (_W._rx2). Instances created
-   *  afterwards bind the patched versions, so this is applied at boot, before any instance
-   *  exists. The slider value is authoritative: 10 means 10 even under a bigger salary cap.
+   *  10 with the $150M option, 12 with anything above $150M - hard-coded as a local in _7R
+   *  (signing check), _FL1 (free agency) and _4b (roster screen: card grid + "Players n / cap"
+   *  header), and as bare 12/10 literals in the hub's signing check (_n41). We rebuild those
+   *  functions from their own source with the cap replaced and re-bind them globally and in the
+   *  runtime's script registry (_W._rx2). The slider value is authoritative at every setting.
+   *  _4b is an OBJECT EVENT (obj_roster Create): the runtime dispatches those through the
+   *  object asset (asset._h2(instance)), not through the global name, so the rebuilt function
+   *  is also installed on the asset in the runtime's object pool (_GW2) once that exists.
+   *  Roster page layout: the grid is 2 rows of cap/2 cards, 64px cards in a 480px room, so
+   *  above 14 the cards (and the step, the face and the name offset) are scaled to fit; that
+   *  is why _N4 (obj_player_image Draw End: the name under the card) is rebuilt as well.
    * ------------------------------------------------------------------ */
-  var KEY_PLAYER_FUNCS = ["_7R", "_FL1", "_k61", "_4b", "_n41"];
-  var keyPlayerOriginals = null, keyPlayerCurrent = {};
-  function patchCapSource(src, n) {
-    return src
+  var KEY_PLAYER_MAX = 24;
+  var KEY_PLAYER_FUNCS = ["_7R", "_FL1", "_4b", "_n41"];
+  var ROSTER_CARD_DRAW = "_N4";
+  var ASSET_EVENTS = { "_4b": "_h2", "_N4": "_q2" };
+  var keyPlayerOriginals = null, keyPlayerCurrent = {}, assetEventPrev = {}, assetEventTimer = null, assetEventTries = 0;
+  function patchCapSource(src, n, name) {
+    src = src
       .replace(/\bvar _8R = \(yyfgreater\([^;\n]*\? 12 : 10\);/g, "var _8R = " + n + ";")
       .replace(/\bvar _8R = 10;/g, "var _8R = " + n + ";")
       .replace(/\b_8R = 12\b/g, "_8R = " + n)
       .replace(/yyfgreaterequal\(_1n\(_Jm\(_dm, _em, 92\)\._sp\), 12\)/g, "yyfgreaterequal(_1n(_Jm(_dm, _em, 92)._sp), " + n + ")")
       .replace(/yyfgreaterequal\(_1n\(_Jm\(_dm, _em, 92\)\._sp\), 10\)/g, "yyfgreaterequal(_1n(_Jm(_dm, _em, 92)._sp), " + n + ")");
+    if (name === "_4b") {
+      src = src
+        .replace(/\bvar _Er2 = 10;/g, "var _Er2 = " + n + ";") /* "Players <n> / <cap>" header */
+        .replace(/\b_Er2 = 12\b/g, "_Er2 = " + n)
+        /* cards per row = cap/2 would run off the 480px room above 14: shrink cards + step to fit */
+        .replace(/var _r61 = yyfplus\(_Mm\(_bt\(156\)\), _Mm\(__z\)\);/,
+          "var _r61 = yyfplus(_Mm(_bt(156)), _Mm(__z)); var __sc = Math.min(1, 476 / (yyfplus(yyftime(yyfminus(_Mm(_o61), 1), _Mm(_r61)), 64))); _r61 = yyftime(_Mm(_r61), __sc);")
+        .replace(/_dm\._Yj1\[_gr\(_ez\)\] = _8n\(0, 0, "Instances", 44\);/,
+          '_dm._Yj1[_gr(_ez)] = _8n(0, 0, "Instances", 44); { var __c = _dm._Yj1[_gr(_ez)]; __c.scaleX = __sc; __c.scaleY = __sc; __c._1f2 = __c._1f2 * __sc; __c.__sc = __sc; }')
+        .replace(/\._Ts\), 0\.5\)\)\);/, "._Ts), yyftime(0.5, __sc))));");
+    }
+    if (name === ROSTER_CARD_DRAW) {
+      src = src.replace(/var _Ss = yyfplus\(_Mm\(__m\), 60\);/, "var _Ss = yyfplus(_Mm(__m), yyftime(60, (_dm.__sc || 1)));");
+    }
+    return src;
   }
   function fnSource(fn) { return Function.prototype.toString.call(fn); }
+  /* Object events are dispatched through the runtime's object assets; find the asset whose event
+     is still the original function and swap in the rebuilt one. Returns false while the pool
+     does not exist yet (the game builds it when the engine starts). */
+  function installAssetEvents() {
+    var W = window._W, pool = window._GW2;
+    if (!W || !W._e2 || !pool || typeof pool._1Z2 !== "function") return false;
+    var pending = false;
+    Object.keys(ASSET_EVENTS).forEach(function (name) {
+      var key = ASSET_EVENTS[name], orig = keyPlayerOriginals && keyPlayerOriginals[name], target = keyPlayerCurrent[name];
+      var prev = assetEventPrev[name] || orig; /* what the descriptor holds right now (original or the last build) */
+      if (!orig || !target) { pending = true; return; }
+      for (var i = 0; i < W._e2.length; i++) {
+        var d = W._e2[i];
+        if (!d || (d[key] !== prev && d[key] !== target)) continue;
+        d[key] = target;
+        var asset = pool._1Z2(i);
+        if (asset && asset[key] !== target) { asset[key] = target; }
+        assetEventPrev[name] = target;
+      }
+    });
+    return !pending;
+  }
   function applyKeyPlayerCap(value) {
     var n = Math.round(Number(value) || 10);
-    n = Math.max(10, Math.min(16, n));
+    n = Math.max(10, Math.min(KEY_PLAYER_MAX, n));
     if (n % 2) n += 1;
     if (!keyPlayerOriginals) {
       keyPlayerOriginals = {};
-      KEY_PLAYER_FUNCS.forEach(function (name) {
+      KEY_PLAYER_FUNCS.concat([ROSTER_CARD_DRAW]).forEach(function (name) {
         if (typeof window[name] === "function") keyPlayerOriginals[name] = window[name];
       });
     }
     var registry = (window._W && window._W._rx2) || null;
-    KEY_PLAYER_FUNCS.forEach(function (name) {
+    KEY_PLAYER_FUNCS.concat([ROSTER_CARD_DRAW]).forEach(function (name) {
       var orig = keyPlayerOriginals[name];
       if (!orig) return;
       var target = orig;
-      var src = patchCapSource(fnSource(orig), n);
+      var src = patchCapSource(fnSource(orig), n, name);
       if (src !== fnSource(orig)) {
         try { target = (0, eval)("(" + src + ")"); } catch (e) { target = orig; }
       }
       var prev = keyPlayerCurrent[name] || orig;
-      if (registry) { for (var j = 0; j < registry.length; j++) { if (registry[j] === prev) registry[j] = target; } }
+      if (registry && !ASSET_EVENTS[name]) { for (var j = 0; j < registry.length; j++) { if (registry[j] === prev) registry[j] = target; } }
       try { window[name] = target; } catch (e) {}
       keyPlayerCurrent[name] = target;
     });
     window.__jaxKeyPlayerCap = n;
+    window.__jaxAssetEventsInstalled = installAssetEvents();
+    if (!window.__jaxAssetEventsInstalled) { /* engine not started yet: keep trying for a while */
+      if (assetEventTimer) clearTimeout(assetEventTimer);
+      assetEventTries++;
+      if (assetEventTries < 120) assetEventTimer = setTimeout(function () { assetEventTimer = null; applyKeyPlayerCap(n); }, 250);
+    }
     return n;
   }
   window.__jaxApplyKeyPlayerCap = applyKeyPlayerCap; /* exposed for tests/debugging */
