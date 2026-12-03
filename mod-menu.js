@@ -73,7 +73,14 @@
   }
 
   function boot() {
+    if (window.__jaxBooted) return; /* the engine is initialised exactly once, however often boot() is entered */
     if (window.JAX_DATA_LOADED === false) { setTimeout(boot, 40); return; } /* data packs still downloading */
+    if (window.JAX_DESKTOP_READY === false) { setTimeout(boot, 40); return; } /* desktop: checking the Saves folder */
+    if (RB && !window.__jaxDeskChecked) {
+      window.__jaxDeskChecked = true; window.JAX_DESKTOP_READY = false;
+      deskRestoreLatest().then(function () { window.JAX_DESKTOP_READY = true; }, function () { window.JAX_DESKTOP_READY = true; });
+      setTimeout(boot, 40); return;
+    }
     if (typeof GameMaker_Init !== "function") {
       if (!bootWarned) {
         bootWarned = true;
@@ -91,6 +98,7 @@
       setTimeout(boot, 40);
       return;
     }
+    window.__jaxBooted = true;
     bootStartedAt = Date.now();
     /* Point the runtime's asset directory at the CDN mirror (set before init; the runtime reads
        g_GameMakerHTML5Dir during init, and _Q03 is its internal asset-path variable). */
@@ -2091,7 +2099,8 @@
     return { ok: !err, error: err || "" };
   }
   function fileModRemove(name) { fileModsSave(fileModsAll().filter(function (f) { return f.name !== name; })); }
-  var startEl = null, startShown = false, startErrors = {};
+  var startEl = null, startShown = false, startErrors = {}, startPending = {};
+  var RB = window.RBDesktop || null; /* the desktop app bridge (desktop/preload.js); null in a browser */
   function startSetting() { try { return localStorage.getItem("jax_start_screen") !== "0"; } catch (e) { return true; } }
   function startSetSetting(on) { try { if (on) localStorage.removeItem("jax_start_screen"); else localStorage.setItem("jax_start_screen", "0"); } catch (e) {} }
   function startSkippedOnce() { try { if (sessionStorage.getItem("jax_start_skip") === "1") { sessionStorage.removeItem("jax_start_skip"); return true; } } catch (e) {} return false; }
@@ -2111,6 +2120,9 @@
         '<div class="jax-start-col">' +
           '<div class="jax-start-cap">SAVE</div><div class="jax-start-save" data-start="saveinfo"></div>' +
           '<label class="jax-start-chk"><input type="checkbox" data-start="startup" tabindex="-1"> SHOW THIS SCREEN AT STARTUP</label>' +
+          '<div class="jax-start-cap" data-start="pccap" style="display:none">SAVE FILES ON THIS PC</div>' +
+          '<div class="jax-start-pc" data-start="pcsaves" style="display:none"></div>' +
+          '<div class="jax-start-copyrow" data-start="copyrow" style="display:none"><input data-start="copyname" maxlength="60" placeholder="NAME FOR A COPY" tabindex="-1" spellcheck="false"><button type="button" data-start="copybtn" tabindex="-1" class="jax-start-load">SAVE A COPY</button></div>' +
           '<div class="jax-start-cap">MODS</div><div class="jax-start-mods" data-start="mods"></div>' +
         '</div>' +
       '</div>' +
@@ -2137,6 +2149,14 @@
       var f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
       var r = new FileReader();
       r.onload = function () {
+        if (RB) { /* desktop: the file goes into Documents\RETROBALL\Mods, like the built-in mods */
+          RB.installMod(f.name, String(r.result || "")).then(function (res) {
+            if (res && res.ok) { delete startErrors[f.name]; startPending[res.name] = true; jaxLog("desktop", "mod copied to the Mods folder: " + res.name); }
+            else startErrors[f.name] = (res && res.error) || "COULD NOT COPY THE FILE";
+            startRender();
+          }, function (e) { startErrors[f.name] = "COULD NOT COPY THE FILE"; startRender(); });
+          return;
+        }
         var res = fileModAdd(f.name, String(r.result || ""));
         if (!res.ok) { startErrors[f.name] = res.error; if (!res.error) startErrors[f.name] = "COULD NOT STORE THE FILE"; }
         else { delete startErrors[f.name]; jaxLog("file-mods", "added " + f.name); }
@@ -2145,6 +2165,8 @@
       r.readAsText(f);
     };
     el.querySelector('[data-start="startup"]').onchange = function (e) { startSetSetting(e.target.checked); };
+    var cb = el.querySelector('[data-start="copybtn"]');
+    if (cb) cb.onclick = function (e) { e.preventDefault(); e.stopPropagation(); deskCopyFromStart((el.querySelector('[data-start="copyname"]').value || "").trim()); };
     return el;
   }
   function startSaveInfo() {
@@ -2163,6 +2185,24 @@
     var mods = el.querySelector('[data-start="mods"]'); mods.innerHTML = "";
     var list = fileModsAll(), files = (window.JAX_MODS || []).slice();
     var box = jaxEl("div"); box.className = "jax-start-mgroup";
+    var fileOf = function (u) { return decodeURIComponent(String(u).split("?")[0].replace("/mods/", "")); };
+    if (RB) { /* desktop: your Mods folder + the built-in mods; new files load after a restart */
+      box.appendChild(jaxEl("div", "", "MODS - YOUR MODS FOLDER + BUILT-IN (" + files.length + ")"));
+      if (!files.length) box.appendChild(jaxEl("div", "color:#cfe0ff;font-size:calc(var(--u) * 7);margin:4px 0 0", "NONE"));
+      files.forEach(function (u) { box.appendChild(jaxEl("div", "jax-start-mrow", fileOf(u).replace(/\.js$/i, "").toUpperCase())); });
+      Object.keys(startPending).forEach(function (n) {
+        var row = jaxEl("div"); row.className = "jax-start-mrow";
+        row.appendChild(jaxEl("span", "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#9fe3ff", n.toUpperCase() + " (RESTART TO LOAD)"));
+        var rs = jaxEl("button", "", "RESTART"); rs.type = "button"; rs.tabIndex = -1; rs.className = "jax-start-load";
+        rs.onclick = function (e) { e.preventDefault(); e.stopPropagation(); location.reload(); };
+        row.appendChild(rs); box.appendChild(row);
+      });
+      var open = jaxEl("button", "", "OPEN THE MODS FOLDER"); open.type = "button"; open.tabIndex = -1; open.className = "jax-start-load small";
+      open.onclick = function (e) { e.preventDefault(); e.stopPropagation(); RB.openFolder("mods"); };
+      box.appendChild(open);
+      mods.appendChild(box);
+      mods.appendChild(jaxEl("div", "color:#cfe0ff;font-size:calc(var(--u) * 7);line-height:1.5", "LOAD MOD FILE COPIES THE .js INTO YOUR MODS FOLDER; RESTART THE GAME TO RUN IT. SWITCH MODS ON / OFF IN THE MOD MENU AS USUAL."));
+    } else {
     box.appendChild(jaxEl("div", "", "FROM MODS/ FOLDER (" + files.length + ")"));
     if (!files.length) box.appendChild(jaxEl("div", "color:#cfe0ff;font-size:calc(var(--u) * 7);margin:4px 0 0", "NONE - ADD A .js FILE TO THE MODS/ FOLDER OR LOAD ONE BELOW"));
     files.forEach(function (f) { box.appendChild(jaxEl("div", "jax-start-mrow", String(f).replace(/\.js$/i, "").toUpperCase())); });
@@ -2181,6 +2221,15 @@
       if (startErrors[fm.name]) box2.appendChild(jaxEl("div", "color:#ff9f9f;font-size:calc(var(--u) * 6);line-height:1.4;margin:0 0 6px", "ERROR: " + startErrors[fm.name] + " - THE MOD IS KEPT BUT DID NOT RUN; FIX OR REMOVE IT"));
     });
     mods.appendChild(box2);
+    }
+    /* desktop: the save files on the PC */
+    ["pccap", "pcsaves", "copyrow"].forEach(function (k) { var e2 = el.querySelector('[data-start="' + k + '"]'); if (e2) e2.style.display = RB ? "" : "none"; });
+    if (RB) {
+      deskSavesHtml(el.querySelector('[data-start="pcsaves"]'));
+      var cn = el.querySelector('[data-start="copyname"]');
+      if (startErrors["copy"] !== undefined) { cn.placeholder = startErrors["copy"] || "COPIED INTO THE SAVES FOLDER"; cn.value = ""; }
+      if (cn && !cn.__bound) { cn.__bound = true; cn.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); deskCopyFromStart(cn.value.trim()); } } }
+    }
     el.querySelector('[data-start="startup"]').checked = startSetting();
     startPaintBg();
   }
@@ -2207,12 +2256,120 @@
     var errs = fileModsRunAll(); /* stored mod files run every start */
     Object.keys(errs).forEach(function (k) { startErrors[k] = errs[k]; });
     startBuild();
+    deskInstall();
     if (startSetting() && !startSkippedOnce()) startShow();
   });
   document.addEventListener("keydown", function (e) {
     if (!startShown) return;
     if (e.key === "Enter" || e.key === "Escape") { if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== "checkbox") return; e.preventDefault(); startHide(); }
   });
+  /* ================================================================== *
+   *  DESKTOP APP (Electron, desktop/): window.RBDesktop is the preload bridge (preload.js). When it exists:
+   *  - before the game initialises, an empty browser storage + save files on the PC -> the newest one is
+   *    restored (the game then boots straight into that career);
+   *  - after every game save (s_savegame) and at least every 15 s when the save text changed: the save is
+   *    written to Documents\RETROBALL\Saves (the file you loaded, or "RETROBALL autosave.ini" with a
+   *    one-step "previous" backup);
+   *  - the start screen lists the save files on the PC (LOAD / ✕) and "SAVE A COPY" writes a named one;
+   *  - LOAD MOD FILE copies the .js into Documents\RETROBALL\Mods (restart to load), like the built-in mods;
+   *  - the mod menu gets a DESKTOP box (open the folders, save a copy, auto-save on/off).
+   *  Without the bridge (plain web) nothing of this is active.                                    */
+  /* ================================================================== */
+  var deskLastText = null, deskSaveName = "", deskListToken = 0;
+  function deskAutosaveOn() { try { return localStorage.getItem("jax_desktop_autosave") !== "0"; } catch (e) { return true; } }
+  function deskSetAutosave(on) { try { if (on) localStorage.removeItem("jax_desktop_autosave"); else localStorage.setItem("jax_desktop_autosave", "0"); } catch (e) {} }
+  function deskRememberSave(name) { deskSaveName = name || ""; try { if (name) localStorage.setItem("jax_desktop_save", name); else localStorage.removeItem("jax_desktop_save"); } catch (e) {} }
+  /* write the current game save to the PC; returns a promise of { ok, name, error } or null */
+  function deskAutosaveNow() {
+    if (!RB || !deskAutosaveOn()) return null;
+    var text = getSave();
+    if (!text || text.length < 50) return null;
+    if (text === deskLastText) return null;
+    deskLastText = text;
+    return RB.autosave(deskSaveName, text).then(function (r) { if (r && !r.ok) jaxLog("desktop", "autosave failed: " + (r.error || "?")); return r; }, function (e) { jaxLog("desktop", "autosave error: " + (e && e.message)); return null; });
+  }
+  /* before GameMaker_Init: no save in this browser but files on the PC -> load the newest (autosave first) */
+  function deskRestoreLatest() {
+    if (!RB) return Promise.resolve(false);
+    var current = getSave();
+    if (current && current.length > 50) return Promise.resolve(false);
+    return RB.listSaves().then(function (list) {
+      var pick = (list || []).filter(function (s) { return !s.backup; })[0]; /* autosave first, then newest */
+      if (!pick) return false;
+      return RB.readSave(pick.name).then(function (text) {
+        if (!text || !looksLikeSave(text)) return false;
+        setSave(textFromSave(text)); deskRememberSave(pick.autosave ? "" : pick.name);
+        jaxLog("desktop", "restored " + pick.name + " from the Saves folder");
+        return true;
+      });
+    }, function () { return false; });
+  }
+  function deskInstall() {
+    if (window.__jaxDesktopInstalled || !RB) return;
+    window.__jaxDesktopInstalled = true;
+    try { jaxAfter("s_savegame", function (r) { setTimeout(deskAutosaveNow, 60); return r; }); } catch (e) { jaxLog("desktop", "s_savegame hook: " + (e && e.message)); }
+    window.setInterval(deskAutosaveNow, 15000);
+    /* mod menu: DESKTOP box */
+    var sec = document.getElementById("jax-desktop-sec"); if (sec) sec.style.display = "";
+    ["saves", "mods", "data"].forEach(function (which) {
+      var b = document.getElementById("d-open-" + which); if (b) b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); RB.openFolder(which); };
+    });
+    var copy = document.getElementById("d-copy");
+    if (copy) copy.onclick = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var text = getSave(); if (!text || text.length < 50) { deskMsg("NO GAME SAVE YET"); return; }
+      var d = new Date(), pad = function (n) { return (n < 10 ? "0" : "") + n; };
+      var name = "RETROBALL " + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + "-" + pad(d.getMinutes()) + ".ini";
+      RB.saveCopy(name, text).then(function (r) { deskMsg(r && r.ok ? "SAVED: " + r.name : "NOT SAVED: " + ((r && r.error) || "?")); deskLastText = null; });
+    };
+    var chk = document.getElementById("d-autosave");
+    if (chk) { chk.checked = deskAutosaveOn(); chk.onchange = function () { deskSetAutosave(chk.checked); deskMsg(chk.checked ? "AUTO-SAVE ON" : "AUTO-SAVE OFF"); }; }
+    var dir = document.getElementById("d-dir");
+    if (dir) RB.paths().then(function (p) { dir.textContent = p && p.saves ? p.saves : ""; }, function () {});
+  }
+  function deskMsg(t) { var m = document.getElementById("d-msg"); if (m) m.textContent = t || ""; }
+  /* ---- start screen: the save files on the PC ---- */
+  function deskSavesHtml(container) {
+    if (!RB || !container) return;
+    var token = ++deskListToken;
+    container.innerHTML = "";
+    container.appendChild(jaxEl("div", "color:#cfe0ff", "LOADING..."));
+    RB.listSaves().then(function (list) {
+      if (token !== deskListToken) return;
+      container.innerHTML = "";
+      list = (list || []).filter(function (s) { return !s.backup; });
+      if (!list.length) { container.appendChild(jaxEl("div", "color:#cfe0ff", "NO SAVE FILES ON THIS PC YET - THE GAME WRITES ONE AT ITS FIRST SAVE")); return; }
+      list.forEach(function (s) {
+        var row = jaxEl("div"); row.className = "jax-start-pcrow";
+        var lab = jaxEl("span", "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", (s.label ? s.label + "  ·  " : "") + s.name);
+        lab.title = s.name; row.appendChild(lab);
+        var ld = jaxEl("button", "", "LOAD"); ld.type = "button"; ld.tabIndex = -1; ld.className = "jax-start-load";
+        ld.onclick = function (e) {
+          e.preventDefault(); e.stopPropagation();
+          RB.readSave(s.name).then(function (text) {
+            if (!text) { startErrors["save"] = "COULD NOT READ " + s.name; startRender(); return; }
+            try { sessionStorage.setItem("jax_start_skip", "1"); } catch (err) {}
+            setSave(textFromSave(text)); deskRememberSave(s.autosave ? "" : s.name);
+            location.reload();
+          });
+        };
+        row.appendChild(ld);
+        var rm = jaxEl("button", "", "✕"); rm.type = "button"; rm.tabIndex = -1; rm.className = "jax-start-x"; rm.title = "Delete " + s.name;
+        rm.onclick = function (e) {
+          e.preventDefault(); e.stopPropagation();
+          if (!(window.confirm && window.confirm("Delete " + s.name + " from the Saves folder?"))) return;
+          RB.deleteSave(s.name).then(function () { deskSavesHtml(container); });
+        };
+        row.appendChild(rm);
+        container.appendChild(row);
+      });
+    }, function () { if (token === deskListToken) { container.innerHTML = ""; container.appendChild(jaxEl("div", "color:#ff9f9f", "COULD NOT READ THE SAVES FOLDER")); } });
+  }
+  function deskCopyFromStart(name) {
+    var text = getSave(); if (!text || text.length < 50) return "NO GAME SAVE YET";
+    RB.saveCopy(name || "", text).then(function (r) { startErrors["copy"] = r && r.ok ? "" : ("NOT SAVED: " + ((r && r.error) || "?")); startRender(); });
+    return null;
+  }
 
   /* ---- data packs: override the game's own text files (Teams.txt, uniforms_*.txt, Schedule17.txt, Names_*.txt,
      Colleges.txt, Language*.txt, ...). The runtime reads every included file through _ja3(name, false)
@@ -2321,6 +2478,7 @@
     hub: { open: function () { hubOpenMenu(true); }, close: hubClose, toggle: hubToggle, isOpen: function () { return hubOpen; }, info: function () { return hubInfo; } },
     start: { show: startShow, hide: startHide, toggle: startToggle, isOpen: function () { return startShown; } },
     fileMods: { list: fileModsAll, add: fileModAdd, remove: fileModRemove, runAll: fileModsRunAll },
+    desktop: { active: function () { return !!RB; }, autosaveNow: function () { return deskAutosaveNow(); }, saveCopy: function (name) { return RB ? RB.saveCopy(String(name || ""), getSave() || "") : Promise.resolve({ ok: false, error: "NOT THE DESKTOP APP" }); }, paths: function () { return RB ? RB.paths() : Promise.resolve(null); }, openFolder: function (which) { return RB ? RB.openFolder(which) : Promise.resolve(""); } },
     scriptSource: function (name) { return jaxApi("jax").scriptSource(name); }
   };
 

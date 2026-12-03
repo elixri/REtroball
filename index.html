@@ -211,6 +211,16 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 #jax-start .jax-start-mgroup{background:rgba(255,255,255,.06);border:calc(var(--u) * 2) solid rgba(255,255,255,.35);border-radius:calc(var(--u) * 4);padding:calc(var(--u) * 5) calc(var(--u) * 6);margin:0 0 calc(var(--u) * 6)}
 #jax-start .jax-start-mrow{display:flex;align-items:center;gap:calc(var(--u) * 5);font-size:calc(var(--u) * 7);padding:calc(var(--u) * 2) 0}
 #jax-start .jax-start-x{font-family:inherit;font-size:calc(var(--u) * 9);line-height:1;color:#ff9f9f;background:#0b1a4a;border:calc(var(--u) * 2) solid #ff9f9f;border-radius:calc(var(--u) * 3);padding:calc(var(--u) * 2) calc(var(--u) * 5);cursor:pointer}
+/* desktop app (window.RBDesktop): the save files on the PC, listed on the start screen */
+#jax-start .jax-start-pc{display:flex;flex-direction:column;gap:calc(var(--u) * 3);max-height:calc(var(--u) * 130);overflow:auto;scrollbar-width:none;margin:0 0 calc(var(--u) * 6)}
+#jax-start .jax-start-pc::-webkit-scrollbar{display:none}
+#jax-start .jax-start-pcrow{display:flex;align-items:center;gap:calc(var(--u) * 5);font-size:calc(var(--u) * 7);padding:calc(var(--u) * 2) calc(var(--u) * 4);background:rgba(255,255,255,.06);border:calc(var(--u) * 2) solid rgba(255,255,255,.3);border-radius:calc(var(--u) * 4)}
+#jax-start .jax-start-load{font-family:inherit;font-size:calc(var(--u) * 7);line-height:1;color:#fff;background:#2240be;border:calc(var(--u) * 2) solid #fff;border-radius:calc(var(--u) * 3);padding:calc(var(--u) * 4) calc(var(--u) * 6);cursor:pointer;flex-shrink:0;text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358}
+#jax-start .jax-start-load:hover,#jax-start .jax-start-load:active{background:#162c96}
+#jax-start .jax-start-load.small{margin-top:calc(var(--u) * 5);font-size:calc(var(--u) * 6);padding:calc(var(--u) * 3) calc(var(--u) * 5)}
+#jax-start .jax-start-copyrow{display:flex;gap:calc(var(--u) * 5);margin:0 0 calc(var(--u) * 6);align-items:center}
+#jax-start .jax-start-copyrow input{flex:1;min-width:0;font-family:inherit;font-size:calc(var(--u) * 7);color:#fff;background:#0b1a4a;border:calc(var(--u) * 2) solid #fff;border-radius:calc(var(--u) * 3);padding:calc(var(--u) * 5) calc(var(--u) * 5);outline:none}
+#jax-start .jax-start-copyrow input::placeholder{color:#7f95c9}
 #jax-start .jax-start-hint{position:absolute;left:0;right:0;bottom:calc(var(--u) * 10);text-align:center;font-size:calc(var(--u) * 7);color:#cfe0ff;text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358}
 /* title drawn like the game's room title (obj_roomtitle): big, centred, hard shadow — no web-style bars */
 #jax-lu-head{flex-shrink:0;text-align:center;padding:calc(var(--u) * 6) calc(var(--u) * 14) calc(var(--u) * 2)}
@@ -397,6 +407,17 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
       <button class="fullbtn" type="button" id="a-start" tabindex="-1">OPEN THE START SCREEN</button>
       <div class="meta" style="margin-top:6px">THE SCREEN THAT GREETS YOU AT LAUNCH: CONTINUE, LOAD SAVE FILE (.INI / .JSON EXPORT) AND LOAD MOD FILE (.JS, KEPT IN THIS BROWSER AND RUN ON EVERY START).</div>
     </div>
+    <div class="sec" id="jax-desktop-sec" style="display:none">
+      <label>DESKTOP APP · FILES ON THIS PC</label>
+      <div class="meta" style="margin:0 0 8px;word-break:break-all">SAVES FOLDER: <span id="d-dir"></span></div>
+      <button class="fullbtn" type="button" id="d-copy" tabindex="-1">SAVE A COPY NOW</button>
+      <button class="fullbtn" type="button" id="d-open-saves" tabindex="-1" style="margin-top:8px">OPEN SAVES FOLDER</button>
+      <button class="fullbtn" type="button" id="d-open-mods" tabindex="-1" style="margin-top:8px">OPEN MODS FOLDER</button>
+      <button class="fullbtn" type="button" id="d-open-data" tabindex="-1" style="margin-top:8px">OPEN DATA FOLDER</button>
+      <label class="meta" style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer"><input type="checkbox" id="d-autosave" tabindex="-1"> AUTO-SAVE TO THE SAVES FOLDER AFTER EVERY GAME SAVE</label>
+      <div class="meta" id="d-msg" style="color:#ffe14d;margin-top:6px"></div>
+    </div>
+
     <div class="sec">
       <label>HUB SCREEN (OPTIONAL)</label>
       <button class="fullbtn" type="button" id="a-hub" tabindex="-1">SHOW / HIDE THE HUB OVERLAY</button>

@@ -1,11 +1,39 @@
 {
   "name": "retroball-modded",
   "version": "1.0.0",
-  "description": "RETROBALL \u2014 my own mod menu for Retro Bowl (fan project, based on retro-bowl-modded)",
+  "description": "RETROBALL — my own mod menu for Retro Bowl (fan project, based on retro-bowl-modded)",
+  "main": "desktop/main.js",
   "scripts": {
     "setup": "node scripts/setup-game.js",
     "start": "node scripts/serve.js",
-    "dev": "node scripts/serve.js"
+    "dev": "node scripts/serve.js",
+    "desktop": "electron .",
+    "dist:win": "electron-builder --win --x64",
+    "dist:dir": "electron-builder --win --x64 --dir"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "ai.elixri.retroball",
+    "productName": "RETROBALL",
+    "electronDownload": { "mirror": "https://github.com/electron/electron/releases/download/" },
+    "directories": { "output": "desktop-dist", "buildResources": "desktop" },
+    "asar": false,
+    "npmRebuild": false,
+    "files": [
+      "desktop/main.js", "desktop/preload.js", "desktop/paths.js", "desktop/files.js", "desktop/server.js",
+      "index.html", "mod-menu.js", "package.json", "README.md", "LICENSE",
+      "mods/**", "data/**", "saves/**"
+    ],
+    "extraResources": [{ "from": "html5game", "to": "html5game" }],
+    "win": {
+      "target": [{ "target": "portable", "arch": ["x64"] }, { "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "RETROBALL-${version}-${arch}.${ext}"
+    },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "artifactName": "RETROBALL-${version}-setup.${ext}" },
+    "portable": { "artifactName": "RETROBALL-${version}-portable.${ext}" }
   },
   "license": "MIT"
 }

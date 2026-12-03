@@ -78,6 +78,7 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 | | **Lineup · who is playing** — an in-game screen that opens when you press the game's ROSTER button: it covers the game canvas exactly and scales with it, skinned from the game's own art (pitch, frames, buttons, background) with the players' real faces. Starters on a pitch (offense left facing right: QB·RB | WR·TE | OL ║ LOS ║ DL | LB | DB | K·KP — the game's position numbers and labels, cards with position/OVR/name/condition), bench + injured below in framed groups. Tap a spot then a benched player (or vice versa) to put him on the field, tap two starters to swap spots, EMPTY spots show positions with nobody on the field. ↺ per group / RESET ALL = back to the game's auto (best-rated) order. Picks live on the players (saved with the game) and the engine puts them on the field at the next play. GAME ROSTER › hands over to the game's own Roster screen for player details. |
 | Credits, salary cap, fans, morale, roster limit, draft picks, facilities editors | **Hook status line** — shows whether the game hooks attached |
 | Export / import all data as JSON, starter save | **Save data injection** — view / paste / copy / file-load the raw `[savegame]` INI, then INJECT + RELOAD (also accepts JSON exports and `.ini` files) |
+| | **Desktop app (Windows)** — `npm run desktop` / `npm run dist:win` (Electron shell in `desktop/`, also built by GitHub Actions): own window, offline, saves / mods / data packs as files in `Documents\RETROBALL`, auto-save to file after every game save, start screen loads a PC save file |
 | | **Start screen** — on the game's own title art: CONTINUE / NEW GAME, **LOAD SAVE FILE** (`.ini` / JSON export), **LOAD MOD FILE** (`.js`, kept in the browser and run on every start, removable), STARTUP toggle; `Jax.start`, `Jax.fileMods` |
 | | **Hub overlay (optional)** — big in-game buttons over the hub that run the game's own click scripts, team meters, standings, ticker; key `H`, `Jax.hub` |
 | | **Open mod platform** — drop any `.js` into `mods/` and it runs with the game (file-name order), with a small documented `window.Jax` API (wrap game scripts by their GML name, add a menu section, per-mod settings, events). Also a **CUSTOM CODE** box in the menu to paste and run a snippet. See `mods/README.md`. |
@@ -86,6 +87,49 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 | | **League editor** & **player editor** mods — edit every computer team's name/abbreviation/offense/defense (with presets and "keep my ratings"), edit your players and add new ones through the game's own generator |
 | | **Mods manager** — switch any mod on/off from the menu, export/import all mod settings as JSON |
 | | Rebranded panel, removed custom ticker text |
+
+## Desktop app (Windows)
+
+The same game as a desktop program: its own window, offline, and **your saves, mods and data packs as real files
+on the PC** in one folder, `Documents\RETROBALL`:
+
+```
+Documents\RETROBALL\
+  Saves\   save files (.ini). RETROBALL autosave.ini is written after every in-game save (the previous
+           version is kept as "RETROBALL autosave - previous.ini"); the start screen lists every file here
+           with LOAD / ✕, and "SAVE A COPY" makes a named one.
+  Mods\    mod files (.js), same format as the built-in mods - drop one in and restart the game
+  Data\    data packs (.txt) that replace the game's own text files (Teams.txt, Names_*.txt, ...)
+  README.txt
+```
+
+What is different from the web version: the start screen shows **SAVE FILES ON THIS PC** (pick one with LOAD),
+the newest save file is restored automatically when the program starts with an empty game storage, after every
+game save the save is written to the PC, **LOAD MOD FILE** copies the file into the `Mods` folder, and the mod
+menu has a **DESKTOP APP · FILES ON THIS PC** box (open the folders, save a copy, auto-save on/off). The game
+itself is the same code — `desktop/` is only the shell around it (Electron).
+
+### Run it from this repository
+
+```
+npm install          once: Electron + the builder
+npm run setup        once: fetch the game runtime into html5game/ (same as the web version)
+npm run desktop      opens RETROBALL in its own window
+```
+
+### Build RETROBALL.exe
+
+```
+npm run dist:win
+```
+
+makes `desktop-dist\RETROBALL-1.0.0-portable.exe` (a single file, no install — put it anywhere, e.g. a USB
+stick) and `desktop-dist\RETROBALL-1.0.0-setup.exe` (installer with a desktop shortcut). Or let GitHub do it:
+repository → **Actions** → *Desktop app (Windows)* → **Run workflow** → download the `RETROBALL-windows`
+artifact. A different folder than Documents\RETROBALL: set the `RETROBALL_HOME` environment variable.
+
+Like the web version, the built program contains New Star Games' game files: keep it for yourself, do not
+publish the .exe.
 
 ## Adding your own mod
 
@@ -121,6 +165,8 @@ saves/starter.json    optional starter save (from the original project)
 scripts/setup-game.js  downloads the game runtime into html5game/ (git-ignored) — npm run setup
 scripts/setup-game.sh  same, POSIX sh + curl + tar
 scripts/serve.js      zero-dependency static server with gzip (npm start)
+desktop/              the Windows desktop shell (Electron): main.js, preload.js (file bridge window.RBDesktop), paths.js / files.js / server.js (plain Node, tested)
+.github/workflows/desktop.yml   builds RETROBALL.exe on GitHub (Windows runner)
 standalone/           a from-scratch original 8-bit football game (HTML5 canvas) — optional bonus, open standalone/standalone.html
 LICENSE               MIT (copyright notice of the original author preserved)
 ```

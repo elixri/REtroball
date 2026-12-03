@@ -3,5 +3,8 @@
 html5game/
 
 node_modules/
+
+# Windows desktop app builds (electron-builder output)
+desktop-dist/
 .DS_Store
 *.log

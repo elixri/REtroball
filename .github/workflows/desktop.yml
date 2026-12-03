@@ -1,0 +1,30 @@
+# Builds the Windows desktop app (portable RETROBALL.exe + setup installer) on GitHub, so no Windows PC is
+# needed: Actions -> "Desktop app (Windows)" -> Run workflow -> download the artifact when it is green.
+# The game runtime (New Star Games' files) is fetched at build time into html5game/ (never committed), so the
+# built app is for your own use - do not publish it.
+name: Desktop app (Windows)
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Electron + builder
+        run: npm install --no-audit --no-fund
+      - name: Fetch the game runtime
+        run: node scripts/setup-game.js
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build RETROBALL.exe
+        run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RETROBALL-windows
+          path: desktop-dist/*.exe
+          if-no-files-found: error

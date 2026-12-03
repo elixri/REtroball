@@ -238,3 +238,7 @@ Delete or rename an example (`_example-menu.js` is ignored) if you do not want i
 Mods are listed into `index.html` by the game's own server: start it with `npm start` (or
 `node scripts/serve.js`) and open http://localhost:8000. Opening `index.html` directly from disk
 (`file://`) loads no mods.
+
+**Desktop app:** put the `.js` into `Documents\RETROBALL\Mods` (or use LOAD MOD FILE on the start screen,
+which copies it there) and start `RETROBALL.exe`. Files in that folder are loaded like the built-in ones;
+a file with the same name as a built-in mod replaces it. Data packs go into `Documents\RETROBALL\Data`.
