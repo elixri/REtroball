@@ -41,13 +41,25 @@ function gzipBuffer(filePath, mtime, cb) {
    game bundle after an update. */
 const BUILD = 'b' + Date.now().toString(36);
 
+/* Open mod platform: every mods/*.js is listed into index.html (in file-name order) and loaded
+   after mod-menu.js. Prefix a file name with 00-, 10- ... to control the order. */
+const MODS_DIR = path.join(ROOT, 'mods');
+function modScripts() {
+  let names = [];
+  try { names = fs.readdirSync(MODS_DIR).filter((f) => /^[^._].*\.js$/i.test(f)).sort(); } catch (e) { /* no mods folder */ }
+  return names.map((f) => '"/mods/' + encodeURIComponent(f) + '?v=' + BUILD + '"').join(',');
+}
+
 const server = http.createServer((req, res) => {
   let urlPath;
   try {
     urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
     if (urlPath.endsWith('/')) urlPath += 'index.html';
     if (urlPath === '/index.html') {
-      const buf = Buffer.from(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/__BUILD__/g, BUILD));
+      const mods = modScripts();
+      const buf = Buffer.from(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
+        .replace(/__BUILD__/g, BUILD)
+        .replace('__MODS_LIST__', 'window.JAX_MODS=[' + mods + '];'));
       const headers = {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-cache',
@@ -61,7 +73,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(200, headers);
       if (req.method === 'HEAD') return res.end();
       res.end(gzip ? zlib.gzipSync(buf) : buf);
-      console.log(`${new Date().toISOString()} ${req.method} /index.html ${BUILD}${gzip ? ' (gzip)' : ''}`);
+      console.log(`${new Date().toISOString()} ${req.method} /index.html ${BUILD}${gzip ? ' (gzip)' : ''} mods=${mods ? mods.split(',').length : 0}`);
       return;
     }
     const filePath = path.normalize(path.join(ROOT, urlPath));

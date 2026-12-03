@@ -507,5 +507,19 @@ window.JAX_USE_CDN = !/[?&]local\b/.test(location.search);
 })();
 </script>
 <script src="mod-menu.js?v=__BUILD__"></script>
+<script>/*__MODS_LIST__*/</script>
+<script>
+  /* Open mod platform: every /mods/*.js (list injected by scripts/serve.js, file-name order) runs after the menu. */
+  (function () {
+    var list = window.JAX_MODS || [], i = 0, bad = [];
+    function next() {
+      if (i >= list.length) { if (bad.length && window.Jax) window.Jax.log("loader", "could not load: " + bad.join(", ")); return; }
+      var s = document.createElement("script"); s.src = list[i++]; s.async = false;
+      s.onload = next; s.onerror = function () { bad.push(s.src); next(); };
+      document.head.appendChild(s);
+    }
+    if (list.length) next();
+  })();
+</script>
 </body>
 </html>
