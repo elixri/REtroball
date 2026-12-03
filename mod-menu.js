@@ -887,7 +887,9 @@
     var open = document.getElementById("a-lineup");
     if (open) open.onclick = function (e) { e.preventDefault(); e.stopPropagation(); openLineup(false); };
     var hubBtn = document.getElementById("a-hub");
-    if (hubBtn) hubBtn.onclick = function (e) { e.preventDefault(); e.stopPropagation(); if (!jaxGameReady()) return; closeMenu(); hubOpenMenu(true); };
+    if (hubBtn) hubBtn.onclick = function (e) { e.preventDefault(); e.stopPropagation(); if (!jaxGameReady()) return; closeMenu(); hubToggle(); };
+    var startBtn = document.getElementById("a-start");
+    if (startBtn) startBtn.onclick = function (e) { e.preventDefault(); e.stopPropagation(); if (!jaxGameReady()) return; closeMenu(); startShow(); };
     var gr = document.getElementById("lineup-game-roster");
     if (gr) gr.onclick = function (e) { e.preventDefault(); e.stopPropagation(); lineupGoToGameRoster(); };
     ["jax-lu-x", "jax-lu-done", "jax-lu-dimmer"].forEach(function (id) {
@@ -1736,7 +1738,7 @@
   function jaxScreenOpen() { return jaxScreenOrder.length > 0; }
   function jaxAnyMenuOpen() {
     var lu = document.getElementById("jax-lu");
-    return jaxScreenOpen() || (lu && lu.classList.contains("open")) || (panel && panel.classList.contains("open"));
+    return jaxScreenOpen() || !!(lu && lu.classList.contains("open")) || !!(panel && panel.classList.contains("open")) || !!startShown;
   }
   /* places the layer on the canvas rect, applies the skin once the atlas pages are in, shows/hides buttons */
   function syncJaxLayer() {
@@ -1887,7 +1889,9 @@
    *  Glued to the canvas rect like the lineup screen, follows fit / fullscreen, closes when the game leaves
    *  the hub. Jax.hub.open()/close()/toggle(); key H toggles it (CLOSE shows the game's own hub).          */
   /* ================================================================== */
-  var hubEl = null, hubOpen = false, hubRaf = 0, hubInfo = null, hubDismissed = false;
+  /* opt-in: the start screen is the default; the hub overlay is only shown when switched on (key H / mod menu) */
+  function hubSetting() { try { return localStorage.getItem("jax_hub_screen") === "1"; } catch (e) { return false; } }
+  var hubEl = null, hubOpen = false, hubRaf = 0, hubInfo = null, hubDismissed = !hubSetting();
   function hubStr(key) { try { var s = window._Wm(null, null, key); return typeof s === "string" ? s.replace(/#/g, " ") : ""; } catch (e) { return ""; } }
   function hubInst(id) { try { return window._Jm(null, null, id); } catch (e) { return null; } }
   /* run the hub's own button: the same path as a real click (mouse release -> _pm(self, other, self._9n)) */
@@ -2025,7 +2029,7 @@
     mods.onclick = function (e) { e.preventDefault(); e.stopPropagation(); openMenu(); };
     btns.appendChild(mods);
     var close = el.querySelector(".jax-hub-close");
-    close.onclick = function (e) { e.preventDefault(); e.stopPropagation(); hubDismissed = true; hubSync(); };
+    close.onclick = function (e) { e.preventDefault(); e.stopPropagation(); hubClose(); };
     jaxLayerEl().appendChild(el); hubEl = el; return el;
   }
   function hubSync() {
@@ -2038,11 +2042,12 @@
   }
   function hubLoop() { hubSync(); hubRaf = window.requestAnimationFrame ? window.requestAnimationFrame(hubLoop) : window.setTimeout(hubLoop, 120); }
   function hubStart() { jaxStartLayerLoop(); if (hubRaf) return; hubRaf = 1; hubLoop(); } /* the layer loop keeps #jax-game-layer on the canvas rect */
-  function hubOpenMenu(force) { if (force) hubDismissed = false; hubStart(); hubSync(); }
-  function hubClose() { hubDismissed = true; hubSync(); }
+  function hubSetSetting(on) { hubDismissed = !on; try { if (on) localStorage.setItem("jax_hub_screen", "1"); else localStorage.removeItem("jax_hub_screen"); } catch (e) {} }
+  function hubOpenMenu(force) { if (force) hubSetSetting(true); hubStart(); hubSync(); }
+  function hubClose() { hubSetSetting(false); hubSync(); }
   function hubToggle() { if (hubShouldShow() && !hubDismissed) hubClose(); else hubOpenMenu(true); }
   jaxWhenReady(function () { hubBuild(); hubStart(); });
-  (jaxListeners.roomChange = jaxListeners.roomChange || []).push(function (d) { if (d && d.prev === HUB_ROOM && d.room !== HUB_ROOM) hubDismissed = false; hubSync(); });
+  (jaxListeners.roomChange = jaxListeners.roomChange || []).push(function (d) { hubSync(); });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "h" && e.key !== "H") return;
     if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
@@ -2052,6 +2057,162 @@
   /* when another in-game layer opens on top (LINEUP, a mod screen, the mod panel) the hub hides like every layer */
   var hubAnyPrev = false;
   window.setInterval(function () { var a = jaxAnyMenuOpen(); if (a !== hubAnyPrev) { hubAnyPrev = a; hubSync(); } }, 200);
+
+  /* ================================================================== *
+   *  START SCREEN (boot / title screen)
+   *  Shown once the engine is ready, over the game's own title room: CONTINUE, LOAD SAVE FILE (any Retro Bowl
+   *  save: raw [savegame] INI, .ini, or the mod menu's JSON export), LOAD MOD FILE (.js; kept in localStorage
+   *  under jax_file_mods and re-run on every start, remove it here), and a STARTUP toggle. The game's own
+   *  title screen (tap to play) is behind it; CONTINUE just gets out of the way.                      */
+  /* ================================================================== */
+  var FILE_MODS_KEY = "jax_file_mods";
+  function fileModsAll() {
+    try { var a = JSON.parse(localStorage.getItem(FILE_MODS_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function fileModsSave(list) { try { localStorage.setItem(FILE_MODS_KEY, JSON.stringify(list)); return true; } catch (e) { return false; } }
+  /* run one stored mod file; returns "" or the error text. Mods call Jax.register(...) themselves. */
+  function fileModRun(fm) {
+    try {
+      var fn = new Function("Jax", "api", fm.src);
+      fn(window.Jax, jaxApi("file:" + fm.name));
+      return "";
+    } catch (e) { jaxLog("file-mods", fm.name + " error: " + (e && e.message)); return String((e && e.message) || e); }
+  }
+  function fileModsRunAll() {
+    var list = fileModsAll(), errors = {};
+    list.forEach(function (fm) { if (fm && fm.on !== false) { var err = fileModRun(fm); if (err) errors[fm.name] = err; } });
+    return errors;
+  }
+  function fileModAdd(name, src) {
+    var list = fileModsAll().filter(function (f) { return f.name !== name; });
+    list.push({ name: name, src: String(src || ""), on: true, added: Date.now() });
+    if (!fileModsSave(list)) return { ok: false, error: "NOT SAVED (browser storage full?)" };
+    var err = fileModRun(list[list.length - 1]);
+    return { ok: !err, error: err || "" };
+  }
+  function fileModRemove(name) { fileModsSave(fileModsAll().filter(function (f) { return f.name !== name; })); }
+  var startEl = null, startShown = false, startErrors = {};
+  function startSetting() { try { return localStorage.getItem("jax_start_screen") !== "0"; } catch (e) { return true; } }
+  function startSetSetting(on) { try { if (on) localStorage.removeItem("jax_start_screen"); else localStorage.setItem("jax_start_screen", "0"); } catch (e) {} }
+  function startSkippedOnce() { try { if (sessionStorage.getItem("jax_start_skip") === "1") { sessionStorage.removeItem("jax_start_skip"); return true; } } catch (e) {} return false; }
+  function startBuild() {
+    if (startEl) return startEl;
+    var el = jaxEl("div"); el.id = "jax-start"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Start");
+    el.innerHTML =
+      '<canvas class="jax-start-bg" width="480" height="270"></canvas>' +
+      '<div class="jax-start-in">' +
+        '<div class="jax-start-title">RETROBALL</div>' +
+        '<div class="jax-start-sub">MODDED · START SCREEN</div>' +
+        '<div class="jax-start-btns">' +
+          '<button class="jax-start-btn big" type="button" data-start="play" tabindex="-1">CONTINUE</button>' +
+          '<button class="jax-start-btn" type="button" data-start="loadsave" tabindex="-1">LOAD SAVE FILE</button>' +
+          '<button class="jax-start-btn" type="button" data-start="loadmod" tabindex="-1">LOAD MOD FILE</button>' +
+        '</div>' +
+        '<div class="jax-start-col">' +
+          '<div class="jax-start-cap">SAVE</div><div class="jax-start-save" data-start="saveinfo"></div>' +
+          '<label class="jax-start-chk"><input type="checkbox" data-start="startup" tabindex="-1"> SHOW THIS SCREEN AT STARTUP</label>' +
+          '<div class="jax-start-cap">MODS</div><div class="jax-start-mods" data-start="mods"></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="jax-start-hint">ENTER = CONTINUE · THE GAME\'S OWN TITLE SCREEN IS BEHIND THIS ONE</div>' +
+      '<input type="file" data-start="savefile" accept=".ini,.txt,.json,.save,text/plain,application/json" style="display:none">' +
+      '<input type="file" data-start="modfile" accept=".js,.txt,text/javascript,application/javascript" style="display:none">';
+    jaxLayerEl().appendChild(el); startEl = el;
+    el.querySelector('[data-start="play"]').onclick = function (e) { e.preventDefault(); e.stopPropagation(); startHide(); };
+    el.querySelector('[data-start="loadsave"]').onclick = function (e) { e.preventDefault(); e.stopPropagation(); el.querySelector('[data-start="savefile"]').click(); };
+    el.querySelector('[data-start="loadmod"]').onclick = function (e) { e.preventDefault(); e.stopPropagation(); el.querySelector('[data-start="modfile"]').click(); };
+    el.querySelector('[data-start="savefile"]').onchange = function (e) {
+      var f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        var text = textFromSave(String(r.result || ""));
+        if (!text) { startErrors["save"] = "EMPTY FILE"; startRender(); return; }
+        if (!looksLikeSave(text)) { startErrors["save"] = "NOT A RETRO BOWL SAVE (EXPECTED [SAVEGAME] INI OR A JSON EXPORT)"; startRender(); return; }
+        try { sessionStorage.setItem("jax_start_skip", "1"); } catch (err) {}
+        injectSave(text);
+      };
+      r.readAsText(f);
+    };
+    el.querySelector('[data-start="modfile"]').onchange = function (e) {
+      var f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        var res = fileModAdd(f.name, String(r.result || ""));
+        if (!res.ok) { startErrors[f.name] = res.error; if (!res.error) startErrors[f.name] = "COULD NOT STORE THE FILE"; }
+        else { delete startErrors[f.name]; jaxLog("file-mods", "added " + f.name); }
+        startRender();
+      };
+      r.readAsText(f);
+    };
+    el.querySelector('[data-start="startup"]').onchange = function (e) { startSetSetting(e.target.checked); };
+    return el;
+  }
+  function startSaveInfo() {
+    var key = findSaveKey(), text = key ? (localStorage.getItem(key) || "") : "";
+    if (!text) return { found: false, text: "NO SAVE IN THIS BROWSER - THE GAME STARTS A NEW ONE" };
+    var team = (text.match(/(?:^|\r?\n)\s*(?:team_?name|name)\s*=\s*([^\r\n]+)/i) || [])[1];
+    var m = text.match(/\[([a-z_0-9]+)\]/i);
+    return { found: true, text: "FOUND" + (m && m[1] ? " (" + m[1] + ")" : "") + (team ? " - " + team.trim().toUpperCase() : ""), bytes: text.length };
+  }
+  function startRender() {
+    if (!startEl) return;
+    var el = startEl, si = startSaveInfo();
+    var play = el.querySelector('[data-start="play"]'); play.textContent = si.found ? "CONTINUE" : "NEW GAME";
+    var sv = el.querySelector('[data-start="saveinfo"]');
+    sv.textContent = si.text + (startErrors["save"] ? "  ·  " + startErrors["save"] : ""); sv.className = "jax-start-save" + (!si.found || startErrors["save"] ? " warn" : "");
+    var mods = el.querySelector('[data-start="mods"]'); mods.innerHTML = "";
+    var list = fileModsAll(), files = (window.JAX_MODS || []).slice();
+    var box = jaxEl("div"); box.className = "jax-start-mgroup";
+    box.appendChild(jaxEl("div", "", "FROM MODS/ FOLDER (" + files.length + ")"));
+    if (!files.length) box.appendChild(jaxEl("div", "color:#cfe0ff;font-size:calc(var(--u) * 7);margin:4px 0 0", "NONE - ADD A .js FILE TO THE MODS/ FOLDER OR LOAD ONE BELOW"));
+    files.forEach(function (f) { box.appendChild(jaxEl("div", "jax-start-mrow", String(f).replace(/\.js$/i, "").toUpperCase())); });
+    mods.appendChild(box);
+    var box2 = jaxEl("div"); box2.className = "jax-start-mgroup";
+    box2.appendChild(jaxEl("div", "", "LOADED FROM A FILE (" + list.length + ")"));
+    if (!list.length) box2.appendChild(jaxEl("div", "color:#cfe0ff;font-size:calc(var(--u) * 7);margin:4px 0 0", "NONE"));
+    list.forEach(function (fm) {
+      var row = jaxEl("div"); row.className = "jax-start-mrow";
+      var lab = jaxEl("span", "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", String(fm.name).toUpperCase() + (fm.on === false ? " (OFF)" : ""));
+      if (startErrors[fm.name]) lab.style.color = "#ff9f9f";
+      row.appendChild(lab);
+      var rm = jaxEl("button", "", "✕"); rm.type = "button"; rm.tabIndex = -1; rm.title = "Remove " + fm.name; rm.className = "jax-start-x";
+      rm.onclick = function (e) { e.preventDefault(); e.stopPropagation(); fileModRemove(fm.name); delete startErrors[fm.name]; startRender(); };
+      row.appendChild(rm); box2.appendChild(row);
+      if (startErrors[fm.name]) box2.appendChild(jaxEl("div", "color:#ff9f9f;font-size:calc(var(--u) * 6);line-height:1.4;margin:0 0 6px", "ERROR: " + startErrors[fm.name] + " - THE MOD IS KEPT BUT DID NOT RUN; FIX OR REMOVE IT"));
+    });
+    mods.appendChild(box2);
+    el.querySelector('[data-start="startup"]').checked = startSetting();
+    startPaintBg();
+  }
+  /* background: the game's own title art (spr_title = sprite 245, 480x270 room-size) when its texture page is in; flat game blue before */
+  var startBgDone = false;
+  function startPaintBg() {
+    if (startBgDone || !startEl) return;
+    var c = startEl.querySelector(".jax-start-bg"); if (!c || !c.getContext) return;
+    var f = spriteFrame(245, 0), img = f && atlasImage(f.page);
+    if (!f || !img) return; /* page still loading: try again on the next render */
+    var ctx = c.getContext("2d"); if (!ctx) return;
+    try { ctx.clearRect(0, 0, c.width, c.height); blit(ctx, img, f, 1); startBgDone = true; } catch (e) {}
+  }
+  function startShow() {
+    if (startShown) return;
+    var el = startBuild(); jaxStartLayerLoop(); syncJaxLayer();
+    delete startErrors["save"];
+    el.classList.add("open"); startShown = true; startRender();
+    var t = window.setInterval(function () { if (!startShown) { window.clearInterval(t); return; } if (!startBgDone) startPaintBg(); }, 500);
+  }
+  function startHide() { if (!startEl) return; startEl.classList.remove("open"); startShown = false; }
+  function startToggle() { if (startShown) startHide(); else startShow(); }
+  jaxWhenReady(function () {
+    var errs = fileModsRunAll(); /* stored mod files run every start */
+    Object.keys(errs).forEach(function (k) { startErrors[k] = errs[k]; });
+    startBuild();
+    if (startSetting() && !startSkippedOnce()) startShow();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!startShown) return;
+    if (e.key === "Enter" || e.key === "Escape") { if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== "checkbox") return; e.preventDefault(); startHide(); }
+  });
 
   /* ---- data packs: override the game's own text files (Teams.txt, uniforms_*.txt, Schedule17.txt, Names_*.txt,
      Colleges.txt, Language*.txt, ...). The runtime reads every included file through _ja3(name, false)
@@ -2158,6 +2319,8 @@
     api: function (id) { return jaxApi(id || "custom"); },
     game: jaxGame,
     hub: { open: function () { hubOpenMenu(true); }, close: hubClose, toggle: hubToggle, isOpen: function () { return hubOpen; }, info: function () { return hubInfo; } },
+    start: { show: startShow, hide: startHide, toggle: startToggle, isOpen: function () { return startShown; } },
+    fileMods: { list: fileModsAll, add: fileModAdd, remove: fileModRemove, runAll: fileModsRunAll },
     scriptSource: function (name) { return jaxApi("jax").scriptSource(name); }
   };
 

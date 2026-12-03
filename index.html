@@ -175,6 +175,43 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 #jax-hub .jax-hub-tick{flex:1;min-width:0;font-size:calc(var(--u) * 8);line-height:1.5;color:#cfe0ff;text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal}
 #jax-hub .jax-hub-close{position:static;width:calc(var(--u) * 120);height:calc(var(--u) * 36);font-size:calc(var(--u) * 9);background:#163db0;border-color:#163db0}
 @media (max-width:640px){#jax-hub .jax-hub-mid{grid-template-columns:1fr;overflow:auto}#jax-hub .jax-hub-side{display:none}}
+/* start screen (Jax.start): shown over the game's title room once the engine is ready. Backdrop = the game's own
+   title art (spr_title) painted on a canvas, dimmed; UI in a dark game-blue panel; buttons use the same
+   nine-sliced game button skin as every in-game button (--imgBtn / --imgBtnOn from the layer). */
+#jax-start{position:absolute;inset:0;display:none;z-index:5;overflow:hidden;background:#2c68ff}
+#jax-start.open{display:block}
+#jax-start .jax-start-bg{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;opacity:.55}
+#jax-start .jax-start-in{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  display:grid;grid-template-columns:calc(var(--u) * 290) calc(var(--u) * 300);gap:calc(var(--u) * 14);
+  background:rgba(11,26,74,.82);border:calc(var(--u) * 4) solid #fff;border-radius:calc(var(--u) * 8);
+  padding:calc(var(--u) * 18) calc(var(--u) * 18) calc(var(--u) * 14);box-sizing:border-box;
+  width:calc(var(--u) * 640);max-height:calc(var(--u) * 500)
+}
+#jax-start .jax-start-title{grid-column:1 / -1;font-size:calc(var(--u) * 24);line-height:1.15;letter-spacing:calc(var(--u) * 2);text-align:center;text-shadow:calc(var(--u) * 3) calc(var(--u) * 3) 0 #0b2358}
+#jax-start .jax-start-sub{grid-column:1 / -1;text-align:center;color:#ffe14d;font-size:calc(var(--u) * 8);margin:calc(var(--u) * 4) 0 calc(var(--u) * 8);text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358}
+#jax-start .jax-start-btns{display:flex;flex-direction:column;gap:calc(var(--u) * 10)}
+#jax-start .jax-start-btn{
+  font-family:inherit;color:#fff;cursor:pointer;user-select:none;-webkit-user-select:none;text-transform:uppercase;white-space:nowrap;
+  height:calc(var(--u) * 46);font-size:calc(var(--u) * 11);letter-spacing:calc(var(--u) * 1);text-shadow:calc(var(--u) * 2) calc(var(--u) * 2) 0 #0b2358;
+  background:#2240be;border:calc(var(--u) * 6) solid #2240be;border-image:var(--imgBtn,none) 3 fill / calc(var(--u) * 6) stretch
+}
+#jax-start .jax-start-btn.big{height:calc(var(--u) * 64);font-size:calc(var(--u) * 16);background:#2f9e44;border-color:#2f9e44}
+#jax-start .jax-start-btn:hover,#jax-start .jax-start-btn:active{border-image-source:var(--imgBtnOn,none)}
+#jax-start .jax-start-btn.big:hover,#jax-start .jax-start-btn.big:active{background:#237a33;border-color:#237a33}
+#jax-start .jax-start-col{display:flex;flex-direction:column;min-width:0;font-size:calc(var(--u) * 7);line-height:1.5}
+#jax-start .jax-start-cap{color:#ffe14d;font-size:calc(var(--u) * 8);margin:calc(var(--u) * 6) 0 calc(var(--u) * 3)}
+#jax-start .jax-start-cap:first-child{margin-top:0}
+#jax-start .jax-start-save{color:#cfe0ff;word-break:break-word}
+#jax-start .jax-start-save.warn{color:#ffb3d9}
+#jax-start .jax-start-chk{display:flex;align-items:center;gap:calc(var(--u) * 5);margin:calc(var(--u) * 6) 0;color:#cfe0ff;cursor:pointer}
+#jax-start .jax-start-chk input{margin:0;width:calc(var(--u) * 12);height:calc(var(--u) * 12);accent-color:#ffe14d}
+#jax-start .jax-start-mods{overflow:auto;scrollbar-width:none;max-height:calc(var(--u) * 150)}
+#jax-start .jax-start-mods::-webkit-scrollbar{display:none}
+#jax-start .jax-start-mgroup{background:rgba(255,255,255,.06);border:calc(var(--u) * 2) solid rgba(255,255,255,.35);border-radius:calc(var(--u) * 4);padding:calc(var(--u) * 5) calc(var(--u) * 6);margin:0 0 calc(var(--u) * 6)}
+#jax-start .jax-start-mrow{display:flex;align-items:center;gap:calc(var(--u) * 5);font-size:calc(var(--u) * 7);padding:calc(var(--u) * 2) 0}
+#jax-start .jax-start-x{font-family:inherit;font-size:calc(var(--u) * 9);line-height:1;color:#ff9f9f;background:#0b1a4a;border:calc(var(--u) * 2) solid #ff9f9f;border-radius:calc(var(--u) * 3);padding:calc(var(--u) * 2) calc(var(--u) * 5);cursor:pointer}
+#jax-start .jax-start-hint{position:absolute;left:0;right:0;bottom:calc(var(--u) * 10);text-align:center;font-size:calc(var(--u) * 7);color:#cfe0ff;text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358}
 /* title drawn like the game's room title (obj_roomtitle): big, centred, hard shadow — no web-style bars */
 #jax-lu-head{flex-shrink:0;text-align:center;padding:calc(var(--u) * 6) calc(var(--u) * 14) calc(var(--u) * 2)}
 #jax-lu-head .t{display:block;font-size:calc(var(--u) * 18);line-height:1.2;letter-spacing:calc(var(--u) * 2);text-shadow:calc(var(--u) * 3) calc(var(--u) * 3) 0 #0b2358;white-space:nowrap}
@@ -356,9 +393,14 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
     <div id="jax-mods"></div>
 
     <div class="sec">
-      <label>MAIN MENU · START SCREEN</label>
-      <button class="fullbtn" type="button" id="a-hub" tabindex="-1">SHOW THE NEW MAIN MENU</button>
-      <div class="meta" style="margin-top:6px">THE BIG START SCREEN OVER THE GAME'S HUB (CONTINUE, ROSTER, FRONT OFFICE, HALL OF FAME, LEAGUE, OPTIONS, ACHIEVEMENTS). KEY H SHOWS OR HIDES IT.</div>
+      <label>START SCREEN · LOAD A SAVE OR MOD FILE</label>
+      <button class="fullbtn" type="button" id="a-start" tabindex="-1">OPEN THE START SCREEN</button>
+      <div class="meta" style="margin-top:6px">THE SCREEN THAT GREETS YOU AT LAUNCH: CONTINUE, LOAD SAVE FILE (.INI / .JSON EXPORT) AND LOAD MOD FILE (.JS, KEPT IN THIS BROWSER AND RUN ON EVERY START).</div>
+    </div>
+    <div class="sec">
+      <label>HUB SCREEN (OPTIONAL)</label>
+      <button class="fullbtn" type="button" id="a-hub" tabindex="-1">SHOW / HIDE THE HUB OVERLAY</button>
+      <div class="meta" style="margin-top:6px">AN EXTRA BIG-BUTTON PANEL OVER THE GAME'S HUB (MAIN MENU). OFF BY DEFAULT; KEY H TOGGLES IT, ITS CLOSE BUTTON SWITCHES IT OFF AGAIN.</div>
     </div>
 
     <div class="sec">
