@@ -138,6 +138,43 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 .jax-screen .jax-foot .jax-hint{flex:1;min-width:0;margin:0;font-size:calc(var(--u) * 8);line-height:1.6;color:#ffe14d;text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358}
 .jax-screen .jax-foot .jax-gbtn{position:static;width:calc(var(--u) * 148);height:calc(var(--u) * 52);font-size:calc(var(--u) * 12)}
 .jax-gbtn.inline{position:static;width:auto;height:calc(var(--u) * 40);font-size:calc(var(--u) * 10);padding:0 calc(var(--u) * 12)}
+/* hub / start screen (Jax.hub): a full in-game screen in the game's own colours, glued to the canvas like the
+   lineup screen. Layout in 960x540 game pixels: title row, three columns (big buttons | team meters | division),
+   ticker row. Buttons are the same nine-sliced spr_button_74s skin as every other in-game button. */
+#jax-hub{
+  position:absolute;inset:0;display:none;flex-direction:column;box-sizing:border-box;overflow:hidden;
+  background:#2c68ff;color:#fff;font-family:"Press Start 2P",monospace;
+  padding:calc(var(--u) * 10) calc(var(--u) * 16) calc(var(--u) * 8)
+}
+#jax-hub.open{display:flex}
+#jax-hub .jax-hub-top{flex-shrink:0;text-align:center;padding:calc(var(--u) * 2) 0 calc(var(--u) * 6)}
+#jax-hub .jax-hub-title{font-size:calc(var(--u) * 24);line-height:1.15;letter-spacing:calc(var(--u) * 2);text-shadow:calc(var(--u) * 3) calc(var(--u) * 3) 0 #0b2358;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#jax-hub .jax-hub-sub{margin-top:calc(var(--u) * 8);font-size:calc(var(--u) * 10);line-height:1.4;color:#ffe14d;text-shadow:calc(var(--u) * 2) calc(var(--u) * 2) 0 #0b2358;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#jax-hub .jax-hub-mid{flex:1;min-height:0;display:grid;grid-template-columns:calc(var(--u) * 250) calc(var(--u) * 300) 1fr;gap:calc(var(--u) * 14);align-items:stretch}
+#jax-hub .jax-hub-btns{display:flex;flex-direction:column;gap:calc(var(--u) * 6);min-height:0}
+#jax-hub .jax-hub-btn{position:static;width:100%;height:calc(var(--u) * 42);font-size:calc(var(--u) * 11);flex:0 0 auto}
+#jax-hub .jax-hub-btn.big{height:calc(var(--u) * 60);font-size:calc(var(--u) * 16);background:#2f9e44;border-color:#2f9e44}
+#jax-hub .jax-hub-btn.big:hover,#jax-hub .jax-hub-btn.big:active{background:#237a33;border-color:#237a33}
+#jax-hub .jax-hub-btn.mods{background:#6b3fbf;border-color:#6b3fbf;font-size:calc(var(--u) * 11)}
+#jax-hub .jax-hub-btn.mods:hover,#jax-hub .jax-hub-btn.mods:active{background:#54309a;border-color:#54309a}
+#jax-hub .jax-hub-btn.off{opacity:.4;cursor:default}
+#jax-hub .jax-hub-panels{display:flex;flex-direction:column;gap:calc(var(--u) * 10);min-height:0}
+#jax-hub .jax-box{background:rgba(11,26,74,.55);border:calc(var(--u) * 3) solid #fff;border-radius:calc(var(--u) * 6);padding:calc(var(--u) * 8) calc(var(--u) * 10);margin:0}
+#jax-hub .jax-hcap{font-size:calc(var(--u) * 9);color:#ffe14d;margin:0 0 calc(var(--u) * 8);text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358}
+#jax-hub .jax-hrow{display:flex;align-items:center;gap:calc(var(--u) * 8);margin:0 0 calc(var(--u) * 8);font-size:calc(var(--u) * 8)}
+#jax-hub .jax-hlab{width:calc(var(--u) * 80);flex-shrink:0}
+#jax-hub .jax-hmeter{flex:1;height:calc(var(--u) * 12);background:#0b1a4a;border:calc(var(--u) * 2) solid #fff;border-radius:calc(var(--u) * 3);overflow:hidden}
+#jax-hub .jax-hfill{height:100%;background:#ffe14d}
+#jax-hub .jax-hval{width:calc(var(--u) * 30);text-align:right;flex-shrink:0}
+#jax-hub .jax-hstars{display:flex;gap:calc(var(--u) * 4);margin-bottom:calc(var(--u) * 4)}
+#jax-hub .jax-hstars span{display:block;width:calc(var(--u) * 14);height:calc(var(--u) * 14);border:calc(var(--u) * 2) solid #fff;box-sizing:border-box}
+#jax-hub .jax-hub-side{display:flex;flex-direction:column;min-height:0}
+#jax-hub .jax-hstand{display:flex;align-items:center;gap:calc(var(--u) * 6);font-size:calc(var(--u) * 8);line-height:1.3;padding:calc(var(--u) * 5) calc(var(--u) * 6);margin:0 0 calc(var(--u) * 4);background:rgba(11,26,74,.45);border:calc(var(--u) * 2) solid rgba(255,255,255,.35);border-radius:calc(var(--u) * 4)}
+#jax-hub .jax-hstand.me{background:rgba(255,225,77,.22);border-color:#ffe14d}
+#jax-hub .jax-hub-foot{flex-shrink:0;display:flex;align-items:center;gap:calc(var(--u) * 12);padding-top:calc(var(--u) * 8)}
+#jax-hub .jax-hub-tick{flex:1;min-width:0;font-size:calc(var(--u) * 8);line-height:1.5;color:#cfe0ff;text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal}
+#jax-hub .jax-hub-close{position:static;width:calc(var(--u) * 120);height:calc(var(--u) * 36);font-size:calc(var(--u) * 9);background:#163db0;border-color:#163db0}
+@media (max-width:640px){#jax-hub .jax-hub-mid{grid-template-columns:1fr;overflow:auto}#jax-hub .jax-hub-side{display:none}}
 /* title drawn like the game's room title (obj_roomtitle): big, centred, hard shadow — no web-style bars */
 #jax-lu-head{flex-shrink:0;text-align:center;padding:calc(var(--u) * 6) calc(var(--u) * 14) calc(var(--u) * 2)}
 #jax-lu-head .t{display:block;font-size:calc(var(--u) * 18);line-height:1.2;letter-spacing:calc(var(--u) * 2);text-shadow:calc(var(--u) * 3) calc(var(--u) * 3) 0 #0b2358;white-space:nowrap}
@@ -317,6 +354,12 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
   <div id="jax-body">
     <!-- toggles are rendered from the registry in mod-menu.js -->
     <div id="jax-mods"></div>
+
+    <div class="sec">
+      <label>MAIN MENU · START SCREEN</label>
+      <button class="fullbtn" type="button" id="a-hub" tabindex="-1">SHOW THE NEW MAIN MENU</button>
+      <div class="meta" style="margin-top:6px">THE BIG START SCREEN OVER THE GAME'S HUB (CONTINUE, ROSTER, FRONT OFFICE, HALL OF FAME, LEAGUE, OPTIONS, ACHIEVEMENTS). KEY H SHOWS OR HIDES IT.</div>
+    </div>
 
     <div class="sec">
       <label>LINEUP · WHO IS PLAYING</label>

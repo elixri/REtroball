@@ -886,6 +886,8 @@
     if (ra) ra.onclick = lineupResetAll;
     var open = document.getElementById("a-lineup");
     if (open) open.onclick = function (e) { e.preventDefault(); e.stopPropagation(); openLineup(false); };
+    var hubBtn = document.getElementById("a-hub");
+    if (hubBtn) hubBtn.onclick = function (e) { e.preventDefault(); e.stopPropagation(); if (!jaxGameReady()) return; closeMenu(); hubOpenMenu(true); };
     var gr = document.getElementById("lineup-game-roster");
     if (gr) gr.onclick = function (e) { e.preventDefault(); e.stopPropagation(); lineupGoToGameRoster(); };
     ["jax-lu-x", "jax-lu-done", "jax-lu-dimmer"].forEach(function (id) {
@@ -1876,6 +1878,180 @@
     return b.api;
   }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && jaxScreenOrder.length) { jaxCloseScreen(jaxScreenOrder[jaxScreenOrder.length - 1]); } });
+  /* ================================================================== *
+   *  HUB / START SCREEN (rm_home = room 14)
+   *  A redesigned main screen drawn over the game's own hub: big game-style buttons that run the SAME click
+   *  scripts the hub's buttons use (through the live button instances, so highlights / disabled states and the
+   *  game's Continue -> Draft logic still apply), plus the hub's own info (record, week, fans, morale, offense,
+   *  defense, relationships, QB condition, division standings, ticker) re-presented in the game's art style.
+   *  Glued to the canvas rect like the lineup screen, follows fit / fullscreen, closes when the game leaves
+   *  the hub. Jax.hub.open()/close()/toggle(); key H toggles it (CLOSE shows the game's own hub).          */
+  /* ================================================================== */
+  var hubEl = null, hubOpen = false, hubRaf = 0, hubInfo = null, hubDismissed = false;
+  function hubStr(key) { try { var s = window._Wm(null, null, key); return typeof s === "string" ? s.replace(/#/g, " ") : ""; } catch (e) { return ""; } }
+  function hubInst(id) { try { return window._Jm(null, null, id); } catch (e) { return null; } }
+  /* run the hub's own button: the same path as a real click (mouse release -> _pm(self, other, self._9n)) */
+  function hubClick(btnId) {
+    var b = hubInst(btnId);
+    if (!b || b._dn) return false; /* greyed out in the game */
+    var fn = b._9n;
+    if (fn === undefined || fn === null || fn === -4) return false;
+    try { window._pm(b, null, fn); } catch (e) { jaxLog("hub", "button " + btnId + " error: " + (e && e.message)); return false; }
+    return true;
+  }
+  function hubRoom() { return jaxRoom() === HUB_ROOM; }
+  /* a game message box (news, dilemma, draft prompt: obj_messagebox = object 73, created in the room's PopUps
+     layer on top of the hub) must stay clickable, so the start screen steps aside while one is up */
+  function hubMessageBoxUp() {
+    try {
+      var pool = window._Qm(73); if (!pool) return false;
+      for (var k in pool) { if (Object.prototype.hasOwnProperty.call(pool, k) && pool[k] && pool[k]._g2 !== false) return true; }
+    } catch (e) {}
+    return false;
+  }
+  function hubShouldShow() { return hubRoom() && !jaxAnyMenuOpen() && !hubDismissed && !hubMessageBoxUp(); }
+  /* the hub's live info, read the way the hub's own objects read it */
+  function hubRead() {
+    var t = jaxTeam(); if (!t) return null;
+    var team = t._7q || null;
+    var get = function (m, k) { try { var v = window._5n(m, k); return v === undefined ? null : v; } catch (e) { return null; } };
+    var name = get(team, "name") || "YOUR TEAM", tla = get(team, "tla") || "";
+    var wins = Number(get(team, "wins") || 0), losses = Number(get(team, "losses") || 0), ties = Number(get(team, "ties") || 0);
+    var rec = wins + "-" + losses + (ties > 0 ? "-" + ties : "");
+    var week = Number(t._Hq || 1), weeks = Number(t._v91 || 18);
+    var year = ""; try { year = String(window._6q(null, null, true)); } catch (e) { year = "YEAR " + (t._bq || 1); }
+    var contBtn = hubInst(100227), cont = contBtn && typeof contBtn._Vm === "string" && contBtn._Vm ? contBtn._Vm : hubStr("ui_Continue");
+    /* the hub's own meters: fans = inst[92]._nO, team = s_get_morale(), coach = inst[92]._Nr (each shown as n%) */
+    var fans = 0, coach = 0;
+    try { fans = Math.round(Number(t._nO) || 0); } catch (e) {}
+    try { coach = Math.round(Number(t._Nr) || 0); } catch (e) {}
+    var morale = 0; try { morale = Math.round(Number(window._HT(null, null)) || 0); } catch (e) {}
+    var off = 0, def = 0; try { off = Math.round(Number(window._L_(null, null, team))); def = Math.round(Number(window._I_(null, null, team))); } catch (e) {}
+    var cond = null; try { if (Number(t._so) !== 0 && typeof window._Pv === "function") { var c = Number(window._Pv(null, null)); cond = isFinite(c) ? Math.round(c * 100) : null; } } catch (e) {}
+    var credit = typeof t._on === "string" ? t._on : "";
+    var standings = [];
+    try {
+      var list = t._CC, n = Number(window._1n(list)) || 0;
+      for (var i = 0; i < n; i++) {
+        var m = window._4n(list, i); if (!m) continue;
+        if (get(m, "division") !== get(team, "division") || get(m, "conference") !== get(team, "conference")) continue;
+        standings.push({ name: get(m, "name") || "", tla: get(m, "tla") || "", wins: Number(get(m, "wins") || 0), losses: Number(get(m, "losses") || 0), ties: Number(get(m, "ties") || 0), uid: get(m, "uid") });
+      }
+      standings.sort(function (a, b) { return (b.wins + b.ties * 0.5) / Math.max(1, b.wins + b.losses + b.ties) - (a.wins + a.ties * 0.5) / Math.max(1, a.wins + a.losses + a.ties); });
+    } catch (e) {}
+    var ticker = ""; try { var tk = hubInst(100233); ticker = tk && typeof tk._Vm === "string" ? tk._Vm : ""; } catch (e) {}
+    return { team: team, name: name, tla: tla, wins: wins, losses: losses, ties: ties, rec: rec, week: week, weeks: weeks, year: year, cont: cont, fans: fans, morale: morale, coach: coach, off: off, def: def, cond: cond, credit: credit, standings: standings, ticker: ticker, uid: get(team, "uid") };
+  }
+  function hubMeter(box, label, val, max, colour) {
+    var row = jaxEl("div"); row.className = "jax-hrow";
+    var lab = jaxEl("span", "", label); lab.className = "jax-hlab"; row.appendChild(lab);
+    var track = jaxEl("div"); track.className = "jax-hmeter";
+    var fill = jaxEl("div"); fill.className = "jax-hfill"; fill.style.width = Math.max(0, Math.min(100, (val / max) * 100)) + "%"; if (colour) fill.style.background = colour;
+    track.appendChild(fill); row.appendChild(track);
+    var v = jaxEl("span", "", String(Math.round(val))); v.className = "jax-hval"; row.appendChild(v);
+    box.appendChild(row);
+  }
+  function hubRender() {
+    if (!hubEl) return;
+    var info = hubInfo = hubRead();
+    var root = hubEl;
+    var title = root.querySelector(".jax-hub-title"), sub = root.querySelector(".jax-hub-sub"), panels = root.querySelector(".jax-hub-panels");
+    var side = root.querySelector(".jax-hub-side"), tick = root.querySelector(".jax-hub-tick");
+    if (!info) { if (title) title.textContent = "RETRO BOWL"; if (sub) sub.textContent = ""; if (panels) panels.innerHTML = ""; if (side) side.innerHTML = ""; return; }
+    if (title) title.textContent = info.name.toUpperCase();
+    if (sub) {
+      var parts = [info.year, info.week > info.weeks ? "PLAYOFFS" : (hubStr("ui_Week").toUpperCase() + " " + info.week + " / " + info.weeks), hubStr("ui_Record").toUpperCase() + " " + info.rec];
+      sub.textContent = parts.join("   ·   ");
+    }
+    if (panels) {
+      panels.innerHTML = "";
+      var box = jaxEl("div"); box.className = "jax-box";
+      var cap = jaxEl("div", "", hubStr("ui_Team").toUpperCase()); cap.className = "jax-hcap"; box.appendChild(cap);
+      hubMeter(box, hubStr("ui_Fans").toUpperCase(), info.fans, 100, "#ffe14d");
+      hubMeter(box, hubStr("ui_Morale").toUpperCase(), info.morale, 100, "#9fe3ff");
+      hubMeter(box, hubStr("ui_Offense").toUpperCase(), info.off, 10, "#8aff8a");
+      hubMeter(box, hubStr("ui_Defense").toUpperCase(), info.def, 10, "#ff8a8a");
+      panels.appendChild(box);
+      var box2 = jaxEl("div"); box2.className = "jax-box";
+      var cap2 = jaxEl("div", "", hubStr("ui_Relationships").toUpperCase()); cap2.className = "jax-hcap"; box2.appendChild(cap2);
+      hubMeter(box2, hubStr("ui_Coach").toUpperCase(), info.coach, 100, "#ffb3d9");
+      if (info.cond !== null) hubMeter(box2, "QB " + hubStr("ui_Condition").toUpperCase(), info.cond, 100, "#8aff8a");
+      else box2.appendChild(jaxEl("div", "color:#cfe0ff;font-size:calc(var(--u) * 8);margin:0 0 calc(var(--u) * 8)", "NO QB YET"));
+      if (info.credit) box2.appendChild(jaxEl("div", "color:#ffe14d;font-size:calc(var(--u) * 7);line-height:1.5", info.credit));
+      panels.appendChild(box2);
+    }
+    if (side) {
+      side.innerHTML = "";
+      var cap3 = jaxEl("div", "", hubStr("ui_Division").toUpperCase()); cap3.className = "jax-hcap"; side.appendChild(cap3);
+      if (!info.standings.length) side.appendChild(jaxEl("div", "color:#cfe0ff", "NO STANDINGS YET"));
+      info.standings.forEach(function (s) {
+        var row = jaxEl("div"); row.className = "jax-hstand";
+        row.appendChild(jaxEl("span", "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", s.name));
+        row.appendChild(jaxEl("span", "width:calc(var(--u) * 44);text-align:right", s.wins + "-" + s.losses + (s.ties ? "-" + s.ties : "")));
+        if (String(s.uid) === String(info.uid)) row.classList.add("me");
+        side.appendChild(row);
+      });
+    }
+    if (tick) tick.textContent = info.ticker || "";
+    var cb = root.querySelector("[data-hub='continue']"); if (cb) cb.textContent = info.cont || "CONTINUE";
+    /* grey the same buttons the game greys (ROSTER before a game exists, etc.) */
+    [[100227, "continue"], [100231, "roster"], [100225, "front"], [100232, "hof"]].forEach(function (p) {
+      var el = root.querySelector("[data-hub='" + p[1] + "']"); var b = hubInst(p[0]);
+      if (el && b && b._dn === true) el.classList.add("off"); else if (el) el.classList.remove("off");
+    });
+  }
+  var HUB_BUTTONS = [
+    { id: "continue", btn: 100227, label: "CONTINUE", big: true },
+    { id: "roster", btn: 100231, label: "ROSTER" },
+    { id: "front", btn: 100225, label: "FRONT OFFICE" },
+    { id: "hof", btn: 100232, label: "HALL OF FAME" },
+    { id: "league", btn: 100230, label: "LEAGUE" },
+    { id: "options", btn: 100228, label: "OPTIONS" },
+    { id: "achievements", btn: 100213, label: "ACHIEVEMENTS" }
+  ];
+  function hubBuild() {
+    if (hubEl) return hubEl;
+    var el = jaxEl("div"); el.id = "jax-hub"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Main menu");
+    el.innerHTML = '<div class="jax-hub-top"><div class="jax-hub-title">RETRO BOWL</div><div class="jax-hub-sub"></div></div>' +
+      '<div class="jax-hub-mid"><div class="jax-hub-btns"></div><div class="jax-hub-panels"></div><div class="jax-hub-side"></div></div>' +
+      '<div class="jax-hub-foot"><div class="jax-hub-tick"></div><button class="jax-gbtn jax-hub-close" type="button" tabindex="-1">CLOSE</button></div>';
+    var btns = el.querySelector(".jax-hub-btns");
+    HUB_BUTTONS.forEach(function (d) {
+      var b = jaxEl("button", "", d.label); b.type = "button"; b.className = "jax-gbtn jax-hub-btn" + (d.big ? " big" : ""); b.setAttribute("data-hub", d.id); b.tabIndex = -1;
+      b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); hubClick(d.btn); };
+      btns.appendChild(b);
+    });
+    var mods = jaxEl("button", "", "MOD MENU"); mods.type = "button"; mods.className = "jax-gbtn jax-hub-btn mods"; mods.tabIndex = -1;
+    mods.onclick = function (e) { e.preventDefault(); e.stopPropagation(); openMenu(); };
+    btns.appendChild(mods);
+    var close = el.querySelector(".jax-hub-close");
+    close.onclick = function (e) { e.preventDefault(); e.stopPropagation(); hubDismissed = true; hubSync(); };
+    jaxLayerEl().appendChild(el); hubEl = el; return el;
+  }
+  function hubSync() {
+    var el = hubEl || hubBuild();
+    var show = hubShouldShow();
+    if (el.classList.contains("open") !== show) { el.classList.toggle("open", show); if (show) hubRender(); }
+    if (!show) { hubOpen = false; return; }
+    hubOpen = true;
+    var now = Date.now(); if (!hubSync.last || now - hubSync.last > 250) { hubSync.last = now; hubRender(); }
+  }
+  function hubLoop() { hubSync(); hubRaf = window.requestAnimationFrame ? window.requestAnimationFrame(hubLoop) : window.setTimeout(hubLoop, 120); }
+  function hubStart() { jaxStartLayerLoop(); if (hubRaf) return; hubRaf = 1; hubLoop(); } /* the layer loop keeps #jax-game-layer on the canvas rect */
+  function hubOpenMenu(force) { if (force) hubDismissed = false; hubStart(); hubSync(); }
+  function hubClose() { hubDismissed = true; hubSync(); }
+  function hubToggle() { if (hubShouldShow() && !hubDismissed) hubClose(); else hubOpenMenu(true); }
+  jaxWhenReady(function () { hubBuild(); hubStart(); });
+  (jaxListeners.roomChange = jaxListeners.roomChange || []).push(function (d) { if (d && d.prev === HUB_ROOM && d.room !== HUB_ROOM) hubDismissed = false; hubSync(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "h" && e.key !== "H") return;
+    if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if (!hubRoom()) return;
+    e.preventDefault(); hubToggle();
+  });
+  /* when another in-game layer opens on top (LINEUP, a mod screen, the mod panel) the hub hides like every layer */
+  var hubAnyPrev = false;
+  window.setInterval(function () { var a = jaxAnyMenuOpen(); if (a !== hubAnyPrev) { hubAnyPrev = a; hubSync(); } }, 200);
 
   /* ---- data packs: override the game's own text files (Teams.txt, uniforms_*.txt, Schedule17.txt, Names_*.txt,
      Colleges.txt, Language*.txt, ...). The runtime reads every included file through _ja3(name, false)
@@ -1981,6 +2157,7 @@
     exportSettings: jaxExportSettings, importSettings: jaxImportSettings,
     api: function (id) { return jaxApi(id || "custom"); },
     game: jaxGame,
+    hub: { open: function () { hubOpenMenu(true); }, close: hubClose, toggle: hubToggle, isOpen: function () { return hubOpen; }, info: function () { return hubInfo; } },
     scriptSource: function (name) { return jaxApi("jax").scriptSource(name); }
   };
 

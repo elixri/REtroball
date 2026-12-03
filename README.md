@@ -36,6 +36,14 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 
 - **⛶** (bottom-left) or **F** = fullscreen. The game scales itself to the window (aspect kept) and re-scales on resize — don't add CSS canvas sizing, it breaks mouse mapping.
 - **MOD MENU** button (top-right) opens the panel, **X** closes it, **/** hides/shows everything.
+- **The main menu (start screen)** — when you are in the game's hub (team home screen), RETROBALL shows its own
+  redesigned start screen on top of it: your team name, year · week · record, a column of big buttons — **CONTINUE**
+  (turns into DRAFT / DRAFT COLLEGE exactly when the game would), **ROSTER**, **FRONT OFFICE**, **HALL OF FAME**,
+  **LEAGUE**, **OPTIONS**, **ACHIEVEMENTS**, **MOD MENU** — and the hub's own info re-drawn as meters and lists:
+  fans, morale, offense, defense, coach relationship, QB condition, your division's standings and the news ticker.
+  Every button runs the game's own click script for that button (greyed-out buttons stay grey). **H** shows / hides
+  the start screen (CLOSE does the same, so you can use the game's original hub), and it steps aside by itself
+  while the game shows a message box (news, dilemma, draft). From the mod menu: SHOW THE NEW MAIN MENU.
 - Toggles take effect immediately. Save edits (credits, salary cap, fans, roster, draft picks,
   facilities) are written to the save and show after **RELOAD GAME**.
 - Pressing the game's own **ROSTER** button opens the **LINEUP · WHO IS PLAYING** screen on top of the roster
@@ -66,6 +74,7 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 | | **Lineup · who is playing** — an in-game screen that opens when you press the game's ROSTER button: it covers the game canvas exactly and scales with it, skinned from the game's own art (pitch, frames, buttons, background) with the players' real faces. Starters on a pitch (offense left facing right: QB·RB | WR·TE | OL ║ LOS ║ DL | LB | DB | K·KP — the game's position numbers and labels, cards with position/OVR/name/condition), bench + injured below in framed groups. Tap a spot then a benched player (or vice versa) to put him on the field, tap two starters to swap spots, EMPTY spots show positions with nobody on the field. ↺ per group / RESET ALL = back to the game's auto (best-rated) order. Picks live on the players (saved with the game) and the engine puts them on the field at the next play. GAME ROSTER › hands over to the game's own Roster screen for player details. |
 | Credits, salary cap, fans, morale, roster limit, draft picks, facilities editors | **Hook status line** — shows whether the game hooks attached |
 | Export / import all data as JSON, starter save | **Save data injection** — view / paste / copy / file-load the raw `[savegame]` INI, then INJECT + RELOAD (also accepts JSON exports and `.ini` files) |
+| | **New main menu** — a redesigned start screen over the game's hub (room 14): big CONTINUE / ROSTER / FRONT OFFICE / HALL OF FAME / LEAGUE / OPTIONS / ACHIEVEMENTS / MOD MENU buttons that run the game's own click scripts, team meters (fans, morale, offense, defense, coach, QB), division standings and the ticker; key `H` toggles it, `Jax.hub` for mods |
 | | **Open mod platform** — drop any `.js` into `mods/` and it runs with the game (file-name order), with a small documented `window.Jax` API (wrap game scripts by their GML name, add a menu section, per-mod settings, events). Also a **CUSTOM CODE** box in the menu to paste and run a snippet. See `mods/README.md`. |
 | | **AI keeps up** (first mod in `mods/`) — computer teams get +1 offense & defense per N players you carry above 10, so a big roster still meets strong opponents |
 | | **Data packs** (`data/`) — any `.txt` you drop in replaces the game's own file of that name: teams, colours, kits, schedule, player-name pools, colleges, UI text |

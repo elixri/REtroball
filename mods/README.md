@@ -156,6 +156,7 @@ api.every(1000, function () {                           // leaving the match roo
 | `Jax.disabledMods()`, `Jax.setModEnabled(file, on)`, `Jax.skippedMods()` | The mods manager (by file name). |
 | `Jax.settings(id)` | `{ get(key, default), set(key, value), all() }` persisted in localStorage under `jax_mod_<id>`. |
 | `Jax.runCode(src)` | Run a snippet with `Jax` and `api` in scope (what the CUSTOM CODE box uses). |
+| `Jax.hub` | The RETROBALL start screen (shown over the game's hub, room 14): `open()`, `close()`, `toggle()`, `isOpen()`, `info()` → `{ name, rec, week, weeks, year, cont, fans, morale, coach, off, def, cond, standings[], ticker, … }` as read from the game. |
 | `Jax.menus`, `Jax.buttons`, `Jax.closeAllMenus()`, `Jax.syncLayer()` | The registered in-game screens / buttons; force a layout pass after moving things. |
 | `Jax.mods`, `Jax.logs`, `Jax.log(id, msg)` | Registered mods / the last 40 log lines / log a line. |
 | `Jax.el(tag, cssText, text)` | Small DOM helper. |
