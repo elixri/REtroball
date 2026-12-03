@@ -526,14 +526,27 @@ window.JAX_USE_CDN = !/[?&]local\b/.test(location.search);
 </script>
 <script src="mod-menu.js?v=__BUILD__"></script>
 <script>/*__MODS_LIST__*/</script>
+<script>/*__DATA_LIST__*/</script>
 <script>
-  /* Open mod platform: every /mods/*.js (list injected by scripts/serve.js, file-name order) runs after the menu. */
+  /* Open mod platform. scripts/serve.js fills the two placeholders above:
+       window.JAX_MODS = ["/mods/x.js?v=...", ...]   every mod file, file-name order
+       window.JAX_DATA = { "Teams.txt": "/data/Teams.txt?v=...", ... }   data packs (override the game's text files)
+     Mod files switched off in the menu (localStorage jax_disabled_mods) are skipped. Data packs are fetched by
+     mod-menu.js into Jax.data before the game starts. Opened from disk (file://) nothing is listed. */
   (function () {
-    var list = window.JAX_MODS || [], i = 0, bad = [];
+    var mods = window.JAX_MODS || [], data = window.JAX_DATA || {};
+    window.JAX_DATA = data; window.JAX_DATA_LOADED = Object.keys(data).length ? false : true;
+    var disabled = []; try { disabled = JSON.parse(localStorage.getItem("jax_disabled_mods") || "[]") || []; } catch (e) {}
+    function fileOf(u) { return decodeURIComponent(String(u).split("?")[0].replace("/mods/", "")); }
+    var list = [], skipped = [];
+    mods.forEach(function (u) { var f = fileOf(u); if (disabled.indexOf(f) >= 0) skipped.push(f); else list.push(u); });
+    window.JAX_MODS_SKIPPED = skipped;
+    var i = 0, bad = [];
     function next() {
-      if (i >= list.length) { if (bad.length && window.Jax) window.Jax.log("loader", "could not load: " + bad.join(", ")); return; }
-      var s = document.createElement("script"); s.src = list[i++]; s.async = false;
-      s.onload = next; s.onerror = function () { bad.push(s.src); next(); };
+      if (i >= list.length) { window.JAX_CURRENT_MOD = ""; if (bad.length && window.Jax) window.Jax.log("loader", "could not load: " + bad.join(", ")); return; }
+      var url = list[i]; window.JAX_CURRENT_MOD = fileOf(url); i++;
+      var s = document.createElement("script"); s.src = url; s.async = false;
+      s.onload = next; s.onerror = function () { bad.push(url); next(); };
       document.head.appendChild(s);
     }
     if (list.length) next();

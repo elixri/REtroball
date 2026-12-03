@@ -9,6 +9,47 @@ Files whose name starts with `.` or `_` are ignored. Prefix names with `00-`, `1
 The mod menu also has a **CUSTOM CODE** box: paste a snippet, press RUN. It is saved in the browser and
 run again on every load — handy for trying things out before you make a file.
 
+## What can be modded, and with what
+
+| You want to change… | Use |
+| --- | --- |
+| the league: team names, abbreviations, colours, AI offense/defense, conference/division | **data pack** (`data/Teams.txt`) for everything, or the included **LEAGUE EDITOR** mod for names / ratings at runtime |
+| kits (what the players wear) | data pack: `data/uniforms_custom_1.txt` |
+| the schedule | data pack: `data/Schedule17.txt` (year, week, away, home = team uids) |
+| names of generated players, colleges | data pack: `data/Names_F0.txt`, `Names_F1.txt`, `Names_L.txt`, `Colleges.txt` |
+| any text in the game | data pack: `data/LanguageUS.txt` |
+| your players (name, age, position, attributes, condition), adding players | **PLAYER EDITOR** mod, or `api.game.players()` + `api.set()` |
+| roster size | MAX KEY PLAYERS in the menu (10–24) |
+| how strong the computer teams are | **AI KEEPS UP** mod, LEAGUE EDITOR, or `api.patchFunction("s_get_team_offense" / "s_get_team_defense")` |
+| game rules / mechanics (retirements, injuries, recovery, clock, fatigue…) | `api.toggle` + `api.before / after / patchFunction` on the script that does it (see EXAMPLE: MECHANICS) |
+| the match (players, ball, downs) | `api.match()`, `api.fieldPlayers()`, `api.ballHolder()`, `api.every()`; events `matchStart` / `matchEnd` |
+| new screens and buttons | `api.menu()`, `api.button()` |
+| the look of the mod menu / your own screens | `api.addStyle(css)` (plain CSS; sizes in `var(--u)`) |
+| a whole new gameplay system | a mod file: settings + hooks + a screen, like the included mods |
+
+## Data packs (`data/`)
+
+Any `*.txt` in `data/` replaces the game's own file of that name for the whole game, no code needed:
+copy the original out of `html5game/`, change it, drop it in, reload. The game reads all of these
+through one function (`_ja3(name, false)`), which the platform hooks before the engine starts, so
+`Teams.txt`, `uniforms_custom_*.txt`, `Schedule17.txt`, `Names_*.txt`, `Colleges.txt`, `LanguageUS.txt`
+and the rest are all covered. Details and rules: `data/README.md`. From code: `api.data.set(name, text)`
+in `init()` (before the game starts), `api.data.get(name)` to read the current override.
+
+## Switching mods on and off
+
+In **MOD MENU › CUSTOM MODS** every mod has an **ON/OFF** button (switching off reloads the page; the
+choice is remembered in the browser). `SETTINGS OUT / IN` copy or paste the settings of every mod as
+one JSON (custom code included). To ship a mod disabled by default just tell people to switch it off;
+files named `_something.js` are never loaded.
+
+## Events
+
+`api.on(event, cb)`: `"ready"` (engine started; fires immediately if already ready), `"menuOpen"`,
+`"menuClose"` (the mod panel), `"capChange"` (MAX KEY PLAYERS), `"rosterOpen"` (lineup screen),
+`"screenOpen"` / `"screenClose"` (mod screens), `"roomChange"` (`{room, prev}`), `"matchStart"`,
+`"matchEnd"`, `"gameLoaded"` (a save was loaded), `"seasonStart"`.
+
 ## A mod in 10 lines
 
 ```js
@@ -107,7 +148,12 @@ api.every(1000, function () {                           // leaving the match roo
 | `Jax.whenReady(cb)` | Run `cb` once the engine has started (object pool + script globals exist). |
 | `Jax.patchFunction(name, wrapper)` | Wrap a game function. `name` is the GML script name (`"s_get_team_offense"`) **or** the internal name (`"_L_"`). `wrapper(original)` returns the replacement. Rebinds the global name and the runtime's script registry. Returns the new function or `null` if the function does not exist. |
 | `Jax.scriptSource(name)` | The game function's source text (for source-patching mods: change it, `Jax` has `api.evalFunction` to compile it). |
-| `Jax.game` | `ready()`, `team()` (your obj_team instance), `roster()` (its player list), `rosterSize()`, `players()`, `room()`, `isMyTeam(teamMap)`, `cap()` |
+| `Jax.game` | `ready()`, `team()` (your obj_team instance), `roster()` (its player list), `rosterSize()`, `players()`, `room()`, `isMyTeam(teamMap)`, `cap()`, `league()` (the 32 team records), `addToRoster(p)`, `removeFromRoster(p)` |
+| `Jax.fn(name)` | The game function itself (patched or original), to **call** from a mod: `Jax.fn("s_create_player")(team, null, 1, 0, 5, 5)`. |
+| `Jax.data` | `{ get(name), set(name, text), remove(name), list(), installed() }` — data packs from code. |
+| `Jax.addStyle(css)` | Add CSS (once per caller). |
+| `Jax.exportSettings()` / `Jax.importSettings(json)` | All mods' settings + custom code as one JSON string / back in. |
+| `Jax.disabledMods()`, `Jax.setModEnabled(file, on)`, `Jax.skippedMods()` | The mods manager (by file name). |
 | `Jax.settings(id)` | `{ get(key, default), set(key, value), all() }` persisted in localStorage under `jax_mod_<id>`. |
 | `Jax.runCode(src)` | Run a snippet with `Jax` and `api` in scope (what the CUSTOM CODE box uses). |
 | `Jax.menus`, `Jax.buttons`, `Jax.closeAllMenus()`, `Jax.syncLayer()` | The registered in-game screens / buttons; force a layout pass after moving things. |
@@ -121,7 +167,8 @@ Same as `Jax` but scoped to your mod: `api.id`, `api.on`, `api.whenReady`, `api.
 `api.el`, `api.log`, `api.rerenderMenu()`, plus the in-game UI (`api.menu`, `api.button`, `api.openMenu`,
 `api.closeMenu`), the self-drawing controls (`api.toggle`, `api.number`, `api.action`, `api.value`) and the
 mechanics helpers (`api.get/set`, `api.playerName`, `api.positionName`, `api.before`, `api.after`, `api.every`,
-`api.match`, `api.fieldPlayers`, `api.ballHolder`) described above, and
+`api.match`, `api.fieldPlayers`, `api.ballHolder`), the data / style / settings helpers (`api.data`,
+`api.addStyle`, `api.exportSettings`, `api.importSettings`) and `api.fn(name)` described above, and
 
 ```js
 api.addSection({ title: "MY MOD", render: function (box, api) { /* append controls to box */ } });
@@ -154,6 +201,14 @@ Useful facts (verified against this build):
 - Room ids: hub 14, roster 25, match 17. `Jax.game.room()` tells where you are.
 - Functions rebuilt by the MAX KEY PLAYERS mod (`_7R`, `_FL1`, `_4b`, `_n41`, `_N4`) are re-created
   whenever that cap changes — wrap them again inside `api.on("capChange", …)` if you need them.
+- Player attributes the game stores: `skill`, `strength`, `speed`, `stamina` (1–10), `potential`
+  (`max_skill`…), `age`, `position` (1 QB · 2 RB · 3 TE · 4 WR · 5 OL · 6 DL · 7 LB · 8 CB · 9 SF · 10 K · 11 KP),
+  `condition` (0–1, negative = out injured), `backup`, `fname`/`lname`, `salary`, `teamid`, `signed_year`.
+  The "rating" shown on cards is derived from the attributes by the game.
+- `s_create_player(team, other, position, ageOr0, minLevel, maxLevel)` makes a complete player record
+  (name, attributes, salary, condition…). Set `teamid` to `team._Er` and `signed_year` to `-1`, then
+  `api.game.addToRoster(p)` — the same steps the game's new-team code performs.
+- Rooms: 14 hub · 25 roster · 17 match · 7 free agents.
 
 ## Included mods
 
@@ -164,6 +219,14 @@ Useful facts (verified against this build):
   Demonstrates `api.menu` and `api.button`.
 - **`example-mechanics.js`** — players never retire, full recovery after every game, a **HEAL TEAM** hub
   button and a menu action. Demonstrates `api.toggle`, `api.action`, `api.before`, `api.every`.
+- **`league-editor.js`** — edit every computer team's name, abbreviation, offense and defense from the
+  menu; presets (all 7/7, random, all 10), reset, export/import JSON, and **KEEP MY RATINGS** (blocks
+  the game's season re-balance, `s_refactor_team_strengths`). Edits persist and are re-applied after
+  every load.
+- **`player-editor.js`** — edit any of your players (names, age, position, skill/strength/speed/stamina,
+  condition), remove from roster, add new players through the game's own generator
+  (`api.fn("s_create_player")`), fill the roster to the cap.
+- **`_template.js`** — a commented skeleton with every feature (not loaded: starts with `_`). Copy it to start a mod.
 
 Delete or rename an example (`_example-menu.js` is ignored) if you do not want it.
 

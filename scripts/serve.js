@@ -44,6 +44,15 @@ const BUILD = 'b' + Date.now().toString(36);
 /* Open mod platform: every mods/*.js is listed into index.html (in file-name order) and loaded
    after mod-menu.js. Prefix a file name with 00-, 10- ... to control the order. */
 const MODS_DIR = path.join(ROOT, 'mods');
+/* Data packs: every data/*.txt replaces the game's own text file of that name (Teams.txt, uniforms_*.txt,
+   Schedule17.txt, Names_*.txt, Colleges.txt, Language*.txt, ...) - fetched by the page into Jax.data. */
+const DATA_DIR = path.join(ROOT, 'data');
+function dataFiles() {
+  let names = [];
+  try { names = fs.readdirSync(DATA_DIR).filter((f) => /^[^._].*\.txt$/i.test(f)).sort(); } catch (e) { /* no data folder */ }
+  const out = names.map((f) => JSON.stringify(f) + ':"/data/' + encodeURIComponent(f) + '?v=' + BUILD + '"').join(',');
+  return out ? '{' + out + '}' : '{}';
+}
 function modScripts() {
   let names = [];
   try { names = fs.readdirSync(MODS_DIR).filter((f) => /^[^._].*\.js$/i.test(f)).sort(); } catch (e) { /* no mods folder */ }
@@ -59,7 +68,8 @@ const server = http.createServer((req, res) => {
       const mods = modScripts();
       const buf = Buffer.from(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')
         .replace(/__BUILD__/g, BUILD)
-        .replace('__MODS_LIST__', 'window.JAX_MODS=[' + mods + '];'));
+        .replace('__MODS_LIST__', 'window.JAX_MODS=[' + mods + '];')
+        .replace('__DATA_LIST__', 'window.JAX_DATA=' + dataFiles() + ';'));
       const headers = {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-cache',

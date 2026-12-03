@@ -73,6 +73,7 @@
   }
 
   function boot() {
+    if (window.JAX_DATA_LOADED === false) { setTimeout(boot, 40); return; } /* data packs still downloading */
     if (typeof GameMaker_Init !== "function") {
       if (!bootWarned) {
         bootWarned = true;
@@ -96,6 +97,8 @@
     if (window.JAX_USE_CDN && window.JAX_CDN) {
       try { window.g_GameMakerHTML5Dir = window.JAX_CDN; window._Q03 = window.JAX_CDN; } catch (e) {}
     }
+    jaxInstallDataHook(); /* data packs must be in place before the engine reads Teams.txt etc. */
+    jaxInstallGameEvents();
     GameMaker_Init();
     installGameplayHooks();
     installSpeedPatch();
@@ -1558,6 +1561,12 @@
       try { return !!(me && teamMap !== undefined && teamMap !== null && window._5n(teamMap, "uid") === me._Er); } catch (e) { return false; }
     },
     cap: function () { return gameplayMods.keyPlayerCap; },
+    /* roster edits: append / remove a player record (the same list calls the game's own roster code makes) */
+    addToRoster: function (p) { var r = jaxRoster(); if (r === null || r === undefined) return false; try { window._Or(r, p); return true; } catch (e) { return false; } },
+    removeFromRoster: function (p) {
+      var r = jaxRoster(); if (r === null || r === undefined) return false;
+      try { var idx = window._Vu(r, p); if (idx < 0) return false; window._QA(r, idx); return true; } catch (e) { return false; }
+    },
     players: function () {
       var r = jaxRoster(), out = [];
       if (r === null || r === undefined) return out; /* a ds_list id of 0 is a valid list */
@@ -1573,6 +1582,9 @@
       whenReady: jaxWhenReady,
       settings: jaxSettings(id),
       patchFunction: jaxPatch,
+      /* fn(name) returns the game function (patched or original) so a mod can call it:
+         api.fn("s_create_player")(team, null, 1, 0, 5, 5)  (pos 1 = QB, age 0 = random, level 5) */
+      fn: function (name) { return jaxResolve(name); },
       scriptSource: function (name) { var f = jaxResolve(name); return f ? Function.prototype.toString.call(f) : null; },
       evalFunction: function (src) { return (0, eval)("(" + src + ")"); },
       bindGlobal: function (name, fn) { try { window[name] = fn; } catch (e) {} return fn; },
@@ -1596,6 +1608,9 @@
       get: pget, set: pset, playerName: jaxPlayerName, positionName: function (pos) { return cgOf(Number(pos)); },
       match: activeMatch, fieldPlayers: function () { var out = []; eachFieldPlayer(function (p) { out.push(p); }); return out; }, ballHolder: getBallHolder,
       every: jaxEvery, before: jaxBefore, after: jaxAfter,
+      /* data packs, styles, settings */
+      data: jaxDataApi, addStyle: function (css) { jaxAddStyle(id, css); },
+      exportSettings: jaxExportSettings, importSettings: jaxImportSettings,
       rerenderMenu: function () { renderMods(); },
       log: function (msg) { jaxLog(id, msg); },
       el: jaxEl,
@@ -1605,7 +1620,8 @@
   function jaxRegister(mod) {
     if (!mod || !mod.id) { jaxLog("register", "a mod needs an id"); return null; }
     for (var i = 0; i < jaxMods.length; i++) if (jaxMods[i].id === mod.id) return null;
-    var entry = { id: String(mod.id), name: mod.name || String(mod.id), version: String(mod.version || "0"), description: mod.description || "", error: null };
+    var entry = { id: String(mod.id), name: mod.name || String(mod.id), version: String(mod.version || "0"), description: mod.description || "", error: null,
+      author: mod.author || "", file: window.JAX_CURRENT_MOD || "" };
     jaxMods.push(entry);
     var api = jaxApi(entry.id);
     try {
@@ -1620,6 +1636,11 @@
     var fn = new Function("Jax", "api", src);
     return fn(window.Jax, jaxApi("custom"));
   }
+  function JaxSkipped() { return (window.JAX_MODS_SKIPPED || []).slice(); }
+  function copyText(text, msg) {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text); alert(msg); return; } } catch (e) {}
+    try { window.prompt("Copy this:", text); } catch (e) { alert(msg); }
+  }
   function renderCustomSections() {
     var host = document.getElementById("jax-mods"); if (!host) return;
     var old = host.querySelector("[data-jax-custom]");
@@ -1631,18 +1652,39 @@
       box.appendChild(jaxEl("div", "font-size:8px;line-height:1.7;color:#cfe0ff",
         "Drop a .js file into the mods/ folder of the game and reload - or paste code below. Docs: mods/README.md"));
     }
-    jaxMods.forEach(function (m) {
+    function modRow(file, title, text, color, toggleOn) {
       var row = jaxEl("div", "font-size:8px;line-height:1.6;margin:0 0 6px;color:#fff");
-      row.appendChild(document.createTextNode(m.name + " v" + m.version + "  "));
-      row.appendChild(jaxEl("span", m.error ? "color:#ff9f9f" : "color:#cfe0ff", m.error ? "ERROR: " + m.error : ("- " + m.description)));
+      var b = jaxEl("button", "font-size:7px;padding:3px 6px;margin-right:6px;background:#0b1a4a;color:#fff;border:2px solid #fff;border-radius:4px;cursor:pointer", toggleOn ? "ON" : "OFF");
+      b.type = "button"; b.tabIndex = -1; b.title = toggleOn ? "Switch this mod off (reloads the page)" : "Switch this mod on (reloads the page)";
+      b.style.opacity = toggleOn ? "1" : ".55";
+      b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); jaxSetModEnabled(file, !toggleOn); window.location.reload(); };
+      row.appendChild(b);
+      row.appendChild(jaxEl("span", "color:#fff", title + "  "));
+      row.appendChild(jaxEl("span", color, text));
       box.appendChild(row);
+    }
+    jaxMods.forEach(function (m) {
+      modRow(m.file || (m.id + ".js"), m.name + " v" + m.version + (m.author ? " by " + m.author : ""), m.error ? "ERROR: " + m.error : ("- " + m.description),
+        m.error ? "color:#ff9f9f" : "color:#cfe0ff", true);
     });
+    JaxSkipped().forEach(function (file) { modRow(file, file, "- switched off", "color:#9fb3e6", false); });
+    if (jaxMods.length || JaxSkipped().length) {
+      var tools = jaxEl("div", "display:flex;gap:6px;margin:2px 0 6px");
+      function tool(txt, title, fn) { var b = jaxEl("button", "flex:1", txt); b.type = "button"; b.className = "sq"; b.tabIndex = -1; b.title = title; b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); fn(); }; return b; }
+      tools.appendChild(tool("SETTINGS OUT", "Copy every mod's settings as JSON", function () { copyText(jaxExportSettings(), "MOD SETTINGS COPIED"); }));
+      tools.appendChild(tool("SETTINGS IN", "Paste mod settings JSON", function () {
+        var txt = window.prompt("Paste the mod settings JSON:"); if (!txt) return;
+        var n = jaxImportSettings(txt); if (n) window.location.reload(); else alert("Nothing to import in that text.");
+      }));
+      box.appendChild(tools);
+    }
     wrap.appendChild(box);
     jaxSections.forEach(function (sec) {
       var b = jaxEl("div"); b.className = "mod-category"; b.setAttribute("data-jax-mod", sec.__mod);
       var owner = null; jaxMods.forEach(function (m) { if (m.id === sec.__mod) owner = m; });
       b.appendChild(jaxEl("h2", "", String(sec.title || (owner && owner.name) || sec.__mod).toUpperCase()));
-      try { (sec.render || renderJaxControls)(b, jaxApi(sec.__mod)); } catch (e) { b.appendChild(jaxEl("div", "font-size:8px;color:#ff9f9f", "render error: " + (e && e.message))); }
+      try { if (sec.render) { sec.render(b, jaxApi(sec.__mod)); if ((jaxSectionsControls(sec.__mod) || []).length) { var sep = jaxEl("div", "height:2px;background:rgba(255,255,255,.3);margin:10px 0 8px"); b.appendChild(sep); renderJaxControls(b, jaxApi(sec.__mod)); } } else renderJaxControls(b, jaxApi(sec.__mod)); }
+      catch (e) { b.appendChild(jaxEl("div", "font-size:8px;color:#ff9f9f", "render error: " + (e && e.message))); }
       wrap.appendChild(b);
     });
     var cb = jaxEl("div"); cb.className = "mod-category";
@@ -1759,6 +1801,7 @@
   }
   /* controls (toggle / number / select / action) render themselves in the mod's menu box */
   function jaxCtl(mod, key) { jaxControls[mod] = jaxControls[mod] || []; var c = { mod: mod, key: key }; jaxControls[mod].push(c); return c; }
+  function jaxSectionsControls(mod) { return jaxControls[mod] || []; }
   function jaxCtlValue(mod, key, def) {
     jaxControlValues[mod] = jaxControlValues[mod] || {};
     if (!(key in jaxControlValues[mod])) jaxControlValues[mod][key] = jaxSettings(mod).get(key, def);
@@ -1834,11 +1877,108 @@
   }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && jaxScreenOrder.length) { jaxCloseScreen(jaxScreenOrder[jaxScreenOrder.length - 1]); } });
 
+  /* ---- data packs: override the game's own text files (Teams.txt, uniforms_*.txt, Schedule17.txt, Names_*.txt,
+     Colleges.txt, Language*.txt, ...). The runtime reads every included file through _ja3(name, false)
+     (file_text_open_read -> _aA -> _ja3), so answering from Jax.data first swaps the file for the whole game.
+     Sources: data/*.txt listed by scripts/serve.js into window.JAX_DATA (fetched before the game starts) and
+     mods (Jax.data.set). The game's own saved files (the "save area", e.g. your edited uniforms) still win. ---- */
+  var jaxData = {}, jaxDataHooked = false;
+  function jaxDataInit() {
+    var list = window.JAX_DATA || {}, names = Object.keys(list), pending = names.length;
+    window.JAX_DATA_LOADED = pending ? false : true;
+    names.forEach(function (name) {
+      try {
+        var xhr = new XMLHttpRequest(); xhr.open("GET", list[name], true);
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState !== 4) return;
+          if (xhr.status === 200 && typeof xhr.responseText === "string") jaxData[name] = xhr.responseText;
+          else jaxLog("data", "could not load " + list[name] + " (" + xhr.status + ")");
+          pending--; if (!pending) window.JAX_DATA_LOADED = true;
+        };
+        xhr.onerror = function () { pending--; if (!pending) window.JAX_DATA_LOADED = true; };
+        xhr.send();
+      } catch (e) { pending--; if (!pending) window.JAX_DATA_LOADED = true; }
+    });
+    window.setTimeout(function () { window.JAX_DATA_LOADED = true; }, 6000); /* never block the game for a data file */
+  }
+  function jaxInstallDataHook() {
+    if (jaxDataHooked || typeof window._ja3 !== "function") return false;
+    var orig = window._ja3;
+    window._ja3 = function (name, fromSaveArea) {
+      if (fromSaveArea === false && Object.prototype.hasOwnProperty.call(jaxData, name)) return jaxData[name];
+      return orig.apply(this, arguments);
+    };
+    window._ja3.__jaxHooked = true; jaxDataHooked = true;
+    return true;
+  }
+  var jaxDataApi = {
+    get: function (name) { return jaxData[name]; },
+    set: function (name, text) { jaxData[name] = String(text); return jaxDataApi; },
+    remove: function (name) { delete jaxData[name]; return jaxDataApi; },
+    list: function () { return Object.keys(jaxData); },
+    installed: function () { return jaxDataHooked; }
+  };
+  /* ---- mods manager: which mod files are switched off (persisted by file name; the page loader skips them) ---- */
+  function jaxDisabledMods() { try { return JSON.parse(localStorage.getItem("jax_disabled_mods") || "[]") || []; } catch (e) { return []; } }
+  function jaxSetModEnabled(file, on) {
+    var list = jaxDisabledMods().filter(function (f) { return f !== file; });
+    if (!on) list.push(file);
+    try { localStorage.setItem("jax_disabled_mods", JSON.stringify(list)); } catch (e) {}
+    return on;
+  }
+  /* ---- room watcher: roomChange / matchStart / matchEnd for mods ---- */
+  var jaxLastRoom = null, jaxRoomTimer = window.setInterval(function () {
+    var room = jaxRoom(); if (room === jaxLastRoom) return;
+    var prev = jaxLastRoom; jaxLastRoom = room;
+    jaxEmit("roomChange", { room: room, prev: prev });
+    if (prev === null) return;
+    if (room === 17) jaxEmit("matchStart", { room: room });
+    else if (prev === 17) jaxEmit("matchEnd", { room: room });
+  }, 250);
+  function jaxInstallGameEvents() {
+    jaxAfter("s_loadgame", function (r) { jaxEmit("gameLoaded"); return r; });
+    jaxAfter("s_start_new_season", function (r) { jaxEmit("seasonStart"); return r; });
+  }
+  /* ---- styles: api.addStyle(css) adds a <style> per mod (idempotent per mod) ---- */
+  function jaxAddStyle(modId, css) {
+    var id = "jax-style-" + modId, el = document.getElementById(id);
+    if (!el) { el = document.createElement("style"); el.id = id; document.head.appendChild(el); }
+    el.textContent = String(css || "");
+  }
+  /* ---- settings of every mod as one JSON (export / import) ---- */
+  function jaxExportSettings() {
+    var out = { _jax: JAX_VERSION, customCode: "", mods: {} };
+    try { out.customCode = localStorage.getItem("jax_custom_code") || ""; } catch (e) {}
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k.indexOf("jax_mod_") === 0) { try { out.mods[k.slice(8)] = JSON.parse(localStorage.getItem(k) || "{}"); } catch (e) {} }
+      }
+    } catch (e) {}
+    return JSON.stringify(out);
+  }
+  function jaxImportSettings(json) {
+    var o = typeof json === "string" ? JSON.parse(json) : json, n = 0;
+    if (!o || typeof o !== "object") return 0;
+    Object.keys(o.mods || {}).forEach(function (id) { try { localStorage.setItem("jax_mod_" + id, JSON.stringify(o.mods[id])); n++; } catch (e) {} });
+    if (typeof o.customCode === "string" && o.customCode) { try { localStorage.setItem("jax_custom_code", o.customCode); n++; } catch (e) {} }
+    return n;
+  }
+  jaxGame.league = function () { /* the 32 team records (maps: uid, name, tla, conference, offense, defense, wins ...) */
+    var t = jaxTeam(); if (!t || t._CC === undefined || t._CC === null) return [];
+    var out = [];
+    try { for (var i = 0, n = window._1n(t._CC); i < n; i++) out.push(window._4n(t._CC, i)); } catch (e) {}
+    return out;
+  };
+
   window.Jax = {
     version: JAX_VERSION, register: jaxRegister, mods: jaxMods, logs: jaxLogs, log: jaxLog,
     on: function (ev, cb) { (jaxListeners[ev] = jaxListeners[ev] || []).push(cb); if (ev === "ready") jaxWhenReady(cb); },
-    whenReady: jaxWhenReady, patchFunction: jaxPatch, settings: jaxSettings, runCode: jaxRunCode, el: jaxEl,
+    whenReady: jaxWhenReady, patchFunction: jaxPatch, fn: function (name) { return jaxResolve(name); }, settings: jaxSettings, runCode: jaxRunCode, el: jaxEl,
     menus: jaxScreens, buttons: jaxButtons, syncLayer: function () { syncJaxLayer(); },
+    data: jaxDataApi, addStyle: function (css) { jaxAddStyle("jax", css); },
+    disabledMods: jaxDisabledMods, setModEnabled: jaxSetModEnabled, skippedMods: function () { return (window.JAX_MODS_SKIPPED || []).slice(); },
+    exportSettings: jaxExportSettings, importSettings: jaxImportSettings,
     api: function (id) { return jaxApi(id || "custom"); },
     game: jaxGame,
     scriptSource: function (name) { return jaxApi("jax").scriptSource(name); }
@@ -2346,6 +2486,7 @@
       });
   };
 
+  jaxDataInit();
   renderMods();
   bindProfiles();
   bindSnapshots();

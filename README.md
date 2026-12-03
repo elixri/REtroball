@@ -68,6 +68,9 @@ The player-speed patch lives in `mod-menu.js` (`installSpeedPatch`), wrapping th
 | Export / import all data as JSON, starter save | **Save data injection** — view / paste / copy / file-load the raw `[savegame]` INI, then INJECT + RELOAD (also accepts JSON exports and `.ini` files) |
 | | **Open mod platform** — drop any `.js` into `mods/` and it runs with the game (file-name order), with a small documented `window.Jax` API (wrap game scripts by their GML name, add a menu section, per-mod settings, events). Also a **CUSTOM CODE** box in the menu to paste and run a snippet. See `mods/README.md`. |
 | | **AI keeps up** (first mod in `mods/`) — computer teams get +1 offense & defense per N players you carry above 10, so a big roster still meets strong opponents |
+| | **Data packs** (`data/`) — any `.txt` you drop in replaces the game's own file of that name: teams, colours, kits, schedule, player-name pools, colleges, UI text |
+| | **League editor** & **player editor** mods — edit every computer team's name/abbreviation/offense/defense (with presets and "keep my ratings"), edit your players and add new ones through the game's own generator |
+| | **Mods manager** — switch any mod on/off from the menu, export/import all mod settings as JSON |
 | | Rebranded panel, removed custom ticker text |
 
 ## Adding your own mod
@@ -98,7 +101,8 @@ instance-list function exists).
 ```
 index.html            game shell + mod panel markup/CSS
 mod-menu.js           mod registry, game hooks, profiles, snapshots, save editors, window.Jax mod API
-mods/                 open mod platform: every *.js here is loaded with the game (README.md = API docs)
+mods/                 open mod platform: every *.js here is loaded with the game (README.md = API docs, _template.js = skeleton)
+data/                 data packs: a *.txt here replaces the game's own file of that name (README.md lists them)
 saves/starter.json    optional starter save (from the original project)
 scripts/setup-game.js  downloads the game runtime into html5game/ (git-ignored) — npm run setup
 scripts/setup-game.sh  same, POSIX sh + curl + tar
