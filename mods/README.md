@@ -27,6 +27,77 @@ Jax.register({
 });
 ```
 
+## In-game buttons and menus (feel built into the game)
+
+`api.button()` puts a game-style button on the canvas; `api.menu()` is a full screen with a title and a
+DONE button. Both are glued to the canvas rect, skinned from the game's own art and sized in game pixels
+(960 × 540), exactly like the lineup screen, so they follow fit / fullscreen and hide while another menu is open.
+
+```js
+var menu = api.menu({
+  id: "my-team", title: "MY TEAM", hint: "DONE OR ESC GOES BACK",   // hint sits next to DONE
+  render: function (body, a) {                                      // runs on every open / a.rerender()
+    var box = a.el("div"); box.className = "jax-box";
+    a.game.players().forEach(function (p) {
+      var row = a.el("div"); row.className = "jax-row";
+      var name = a.el("span", "", a.playerName(p)); name.className = "grow";
+      row.appendChild(a.el("span", "width:calc(var(--u) * 40)", a.positionName(a.get(p, "position"))));
+      row.appendChild(name);
+      row.appendChild(a.el("span", "", "R " + a.get(p, "rating")));
+      box.appendChild(row);
+    });
+    body.appendChild(box);
+  },
+  onClose: function () { /* optional */ }
+});
+api.button({ id: "my-team", label: "MY TEAM", onClick: function () { menu.open(); } });
+api.button({ id: "heal", label: "HEAL TEAM", pos: { x: 806, y: 292, w: 142, h: 46 },
+             show: function (room) { return room === 14; }, onClick: heal });
+```
+
+- `pos` is `{ x, y, w, h }` in game pixels; default `{ x: 806, y: 236, w: 142, h: 46 }` (right edge of the hub).
+- `show(room)` decides visibility; default: only in the hub (room 14). Buttons also hide while the mod panel,
+  the lineup screen or any mod screen is open.
+- `menu.open() / close() / isOpen() / hint(text) / rerender()`. Esc and DONE close the top screen.
+  `Jax.closeAllMenus()` closes everything. Events: `screenOpen`, `screenClose`.
+- CSS classes you can use inside a screen: `.jax-box` (framed panel), `.jax-row` (table row), `.grow`
+  (fills the row). Sizes are multiples of `var(--u)`.
+
+## Controls that draw themselves
+
+`api.toggle(key, label, default, onChange)`, `api.number(key, label, options, default, onChange)` and
+`api.action(label, onClick)` register controls that are persisted in the mod's settings and rendered in its
+menu box — call `api.addSection({ title: "MY MOD" })` with **no** `render` and they appear. Each returns a
+getter: `var on = api.toggle("fast", "SPEED THING", true); … if (on()) …`. `api.value(key, default)` reads any.
+
+## Mechanics helpers
+
+| Helper | Use |
+| --- | --- |
+| `api.get(obj, key)` / `api.set(obj, key, v)` | Read / write a game struct field the safe way (`player.rating`, `condition`, `age`, `position`, …). |
+| `api.playerName(p)`, `api.positionName(pos)` | "First Last", "QB" / "RB" / "TE" / "WR" / "OL" / "DL" / "LB" / "CB" / "SF" / "K" / "KP". |
+| `api.before(name, fn)` | Run `fn` before a game script; if `fn` returns a value (not `undefined`) that value replaces the call — e.g. block it. `arguments` = the game's arguments. |
+| `api.after(name, fn)` | `fn(result, args)` may return a new result. |
+| `api.patchFunction(name, wrapper)` | Full control: `wrapper(original)` returns the replacement. |
+| `api.every(ms, fn)` | Interval that cannot throw into the game; returns a stop function. |
+| `api.match()`, `api.fieldPlayers()`, `api.ballHolder()` | The live match instance, the players on the field, the ball carrier. |
+| `api.game.room()` | 14 hub · 25 roster · 17 match · 7 free agents. |
+
+Common mechanics in a few lines:
+
+```js
+var neverRetire = api.toggle("neverRetire", "PLAYERS NEVER RETIRE", true);
+api.before("s_remove_player", function () {            // (self, other, player, reason, news)
+  if (neverRetire() && arguments[3] === "retired") return null;
+});
+var last = api.game.room();
+api.every(1000, function () {                           // leaving the match room = game over
+  var room = api.game.room();
+  if (last === 17 && room !== 17) api.game.players().forEach(function (p) { api.set(p, "condition", 1); });
+  last = room;
+});
+```
+
 ## `Jax` (global)
 
 | Member | What it does |
@@ -39,6 +110,7 @@ Jax.register({
 | `Jax.game` | `ready()`, `team()` (your obj_team instance), `roster()` (its player list), `rosterSize()`, `players()`, `room()`, `isMyTeam(teamMap)`, `cap()` |
 | `Jax.settings(id)` | `{ get(key, default), set(key, value), all() }` persisted in localStorage under `jax_mod_<id>`. |
 | `Jax.runCode(src)` | Run a snippet with `Jax` and `api` in scope (what the CUSTOM CODE box uses). |
+| `Jax.menus`, `Jax.buttons`, `Jax.closeAllMenus()`, `Jax.syncLayer()` | The registered in-game screens / buttons; force a layout pass after moving things. |
 | `Jax.mods`, `Jax.logs`, `Jax.log(id, msg)` | Registered mods / the last 40 log lines / log a line. |
 | `Jax.el(tag, cssText, text)` | Small DOM helper. |
 
@@ -46,10 +118,14 @@ Jax.register({
 
 Same as `Jax` but scoped to your mod: `api.id`, `api.on`, `api.whenReady`, `api.patchFunction`,
 `api.scriptSource`, `api.evalFunction(src)`, `api.bindGlobal(name, fn)`, `api.settings`, `api.game`,
-`api.el`, `api.log`, `api.rerenderMenu()` and
+`api.el`, `api.log`, `api.rerenderMenu()`, plus the in-game UI (`api.menu`, `api.button`, `api.openMenu`,
+`api.closeMenu`), the self-drawing controls (`api.toggle`, `api.number`, `api.action`, `api.value`) and the
+mechanics helpers (`api.get/set`, `api.playerName`, `api.positionName`, `api.before`, `api.after`, `api.every`,
+`api.match`, `api.fieldPlayers`, `api.ballHolder`) described above, and
 
 ```js
 api.addSection({ title: "MY MOD", render: function (box, api) { /* append controls to box */ } });
+api.addSection({ title: "MY MOD" });   // no render: the mod's toggles / numbers / actions draw themselves
 ```
 
 The section appears as its own box in the mod menu. `render` runs again every time the menu
@@ -79,11 +155,17 @@ Useful facts (verified against this build):
 - Functions rebuilt by the MAX KEY PLAYERS mod (`_7R`, `_FL1`, `_4b`, `_n41`, `_N4`) are re-created
   whenever that cap changes — wrap them again inside `api.on("capChange", …)` if you need them.
 
-## Included mod
+## Included mods
 
 - **`ai-keeps-up.js`** — computer teams get `+1` offense and defense for every N players you carry
   above 10 (N and the maximum are set in its menu box). Demonstrates `patchFunction` by GML name,
   `addSection`, `settings` and `game.rosterSize()`.
+- **`example-menu.js`** (~30 lines) — a **MY TEAM** button in the hub that opens a full-screen roster list.
+  Demonstrates `api.menu` and `api.button`.
+- **`example-mechanics.js`** — players never retire, full recovery after every game, a **HEAL TEAM** hub
+  button and a menu action. Demonstrates `api.toggle`, `api.action`, `api.before`, `api.every`.
+
+Delete or rename an example (`_example-menu.js` is ignored) if you do not want it.
 
 ## Running the game with mods
 

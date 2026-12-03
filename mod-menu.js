@@ -1560,8 +1560,8 @@
     cap: function () { return gameplayMods.keyPlayerCap; },
     players: function () {
       var r = jaxRoster(), out = [];
-      if (!r) return out;
-      for (var i = 0; i < gmLen(r); i++) out.push(gmGet(r, i));
+      if (r === null || r === undefined) return out; /* a ds_list id of 0 is a valid list */
+      for (var i = 0, n = gmLen(r); i < n; i++) out.push(gmGet(r, i));
       return out;
     }
   };
@@ -1576,7 +1576,26 @@
       scriptSource: function (name) { var f = jaxResolve(name); return f ? Function.prototype.toString.call(f) : null; },
       evalFunction: function (src) { return (0, eval)("(" + src + ")"); },
       bindGlobal: function (name, fn) { try { window[name] = fn; } catch (e) {} return fn; },
-      addSection: function (sec) { sec.__mod = id; jaxSections.push(sec); renderCustomSections(); return sec; },
+      addSection: function (sec) { sec = sec || {}; sec.__mod = id; jaxSections.push(sec); renderCustomSections(); return sec; },
+      /* in-game UI: a full screen (title + DONE) and single buttons, glued to the game canvas */
+      menu: function (opts) { return jaxAddMenu(id, opts); },
+      openMenu: jaxOpenScreen, closeMenu: jaxCloseScreen, closeAllMenus: function () { jaxScreenOrder.slice().forEach(jaxCloseScreen); },
+      button: function (opts) { return jaxAddButton(id, opts); },
+      /* controls that render themselves in the mod's menu box (api.addSection() with no render) */
+      toggle: function (key, label, def, onChange) {
+        var c = jaxCtl(id, key); c.type = "toggle"; c.label = label; c.def = !!def; c.onChange = onChange;
+        return function () { return !!jaxCtlValue(id, key, !!def); };
+      },
+      number: function (key, label, options, def, onChange) {
+        var c = jaxCtl(id, key); c.type = "select"; c.label = label; c.options = options; c.def = def; c.onChange = onChange;
+        return function () { return jaxCtlValue(id, key, def); };
+      },
+      action: function (label, onClick) { var c = jaxCtl(id, "action:" + label); c.type = "action"; c.label = label; c.onClick = onClick; },
+      value: function (key, def) { return jaxCtlValue(id, key, def); },
+      /* mechanics helpers */
+      get: pget, set: pset, playerName: jaxPlayerName, positionName: function (pos) { return cgOf(Number(pos)); },
+      match: activeMatch, fieldPlayers: function () { var out = []; eachFieldPlayer(function (p) { out.push(p); }); return out; }, ballHolder: getBallHolder,
+      every: jaxEvery, before: jaxBefore, after: jaxAfter,
       rerenderMenu: function () { renderMods(); },
       log: function (msg) { jaxLog(id, msg); },
       el: jaxEl,
@@ -1623,7 +1642,7 @@
       var b = jaxEl("div"); b.className = "mod-category"; b.setAttribute("data-jax-mod", sec.__mod);
       var owner = null; jaxMods.forEach(function (m) { if (m.id === sec.__mod) owner = m; });
       b.appendChild(jaxEl("h2", "", String(sec.title || (owner && owner.name) || sec.__mod).toUpperCase()));
-      try { sec.render(b, jaxApi(sec.__mod)); } catch (e) { b.appendChild(jaxEl("div", "font-size:8px;color:#ff9f9f", "render error: " + (e && e.message))); }
+      try { (sec.render || renderJaxControls)(b, jaxApi(sec.__mod)); } catch (e) { b.appendChild(jaxEl("div", "font-size:8px;color:#ff9f9f", "render error: " + (e && e.message))); }
       wrap.appendChild(b);
     });
     var cb = jaxEl("div"); cb.className = "mod-category";
@@ -1654,10 +1673,172 @@
     wrap.appendChild(cb);
     host.appendChild(wrap);
   }
+  /* ---- in-game screens & buttons for mods: glued to the game canvas rect, skinned from the game's own
+     atlas (like the lineup screen), sized in --u units (one 960x540 game pixel), so they follow the game's
+     fit / fullscreen. api.menu({...}) is a full screen with a title and a DONE button; api.button({...}) is a
+     single game-style button at a position of your choice (default: the hub, right edge). ---- */
+  var jaxScreens = {}, jaxScreenOrder = [], jaxButtons = {}, jaxLayer = null, jaxLayerSkin = false, jaxLayerTimer = null, jaxControls = {}, jaxControlValues = {};
+  function jaxGameRect() {
+    var c = document.getElementById("canvas"), r = c && c.getBoundingClientRect ? c.getBoundingClientRect() : null;
+    if (!r || !r.width || !r.height) r = { left: 0, top: 0, width: window.innerWidth || 960, height: window.innerHeight || 540 };
+    return r;
+  }
+  function jaxLayerEl() {
+    if (jaxLayer) return jaxLayer;
+    jaxLayer = jaxEl("div"); jaxLayer.id = "jax-game-layer";
+    document.body.appendChild(jaxLayer);
+    return jaxLayer;
+  }
+  function jaxScreenOpen() { return jaxScreenOrder.length > 0; }
+  function jaxAnyMenuOpen() {
+    var lu = document.getElementById("jax-lu");
+    return jaxScreenOpen() || (lu && lu.classList.contains("open")) || (panel && panel.classList.contains("open"));
+  }
+  /* places the layer on the canvas rect, applies the skin once the atlas pages are in, shows/hides buttons */
+  function syncJaxLayer() {
+    var layer = jaxLayer; if (!layer) return;
+    var r = jaxGameRect();
+    layer.style.left = r.left + "px"; layer.style.top = r.top + "px"; layer.style.width = r.width + "px"; layer.style.height = r.height + "px";
+    layer.style.setProperty("--u", (r.height / 540) + "px");
+    if (!jaxLayerSkin) { applyGameSkin(layer); if (skinCss) jaxLayerSkin = true; }
+    var room = jaxRoom(), busy = jaxAnyMenuOpen();
+    Object.keys(jaxButtons).forEach(function (id) {
+      var b = jaxButtons[id]; if (!b.el) return;
+      var vis = false;
+      try { vis = !busy && !!b.show(room); } catch (e) { vis = false; }
+      b.el.style.display = vis ? "flex" : "none";
+    });
+  }
+  function jaxStartLayerLoop() {
+    if (jaxLayerTimer) return;
+    jaxLayerTimer = window.setInterval(function () { try { syncJaxLayer(); } catch (e) {} }, 200);
+  }
+  function jaxGbtn(label, css) {
+    var b = jaxEl("button", css || "", label); b.type = "button"; b.className = "jax-gbtn"; b.tabIndex = -1;
+    b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); };
+    return b;
+  }
+  function jaxOpenScreen(id) {
+    var s = jaxScreens[id]; if (!s) return false;
+    if (s.el.classList.contains("open")) return true;
+    s.el.classList.add("open");
+    if (jaxScreenOrder.indexOf(id) < 0) jaxScreenOrder.push(id);
+    setGamePaused(true);
+    try { s.render(s.body, jaxApi(s.__mod)); } catch (e) { s.body.appendChild(jaxEl("div", "color:#ff9f9f", "render error: " + (e && e.message))); }
+    jaxEmit("screenOpen", id);
+    return true;
+  }
+  function jaxCloseScreen(id) {
+    var s = jaxScreens[id]; if (!s || !s.el.classList.contains("open")) return false;
+    s.el.classList.remove("open");
+    jaxScreenOrder = jaxScreenOrder.filter(function (x) { return x !== id; });
+    if (!jaxAnyMenuOpen()) setGamePaused(false);
+    try { if (typeof s.onClose === "function") s.onClose(); } catch (e) { jaxLog(s.__mod, "onClose error: " + (e && e.message)); }
+    jaxEmit("screenClose", id);
+    return true;
+  }
+  function jaxBuildScreen(s) {
+    var el = jaxEl("div"); el.className = "jax-screen"; el.id = "jax-screen-" + s.id;
+    var head = jaxEl("div", "", null); head.className = "jax-head";
+    var title = jaxEl("span", "", String(s.title || s.id).toUpperCase()); title.className = "jax-title"; head.appendChild(title);
+    var body = jaxEl("div"); body.className = "jax-body";
+    var foot = jaxEl("div"); foot.className = "jax-foot";
+    var hint = jaxEl("div", "", s.hint || ""); hint.className = "jax-hint";
+    var done = jaxGbtn(s.doneLabel || "DONE"); done.onclick = function (e) { e.preventDefault(); e.stopPropagation(); jaxCloseScreen(s.id); };
+    foot.appendChild(hint); foot.appendChild(done);
+    el.appendChild(head); el.appendChild(body); el.appendChild(foot);
+    jaxLayerEl().appendChild(el);
+    s.el = el; s.body = body; s.hintEl = hint;
+  }
+  function jaxBuildButton(b) {
+    var u = function (n) { return "calc(var(--u) * " + n + ")"; };
+    var pos = b.pos || { x: 806, y: 236, w: 142, h: 46 };
+    b.el = jaxGbtn(b.label, "left:" + u(pos.x) + ";top:" + u(pos.y) + ";width:" + u(pos.w) + ";height:" + u(pos.h) + ";font-size:" + u(pos.fs || 13));
+    b.el.onclick = function (e) { e.preventDefault(); e.stopPropagation(); try { b.onClick(); } catch (err) { jaxLog(b.__mod, "button '" + b.id + "' error: " + (err && err.message)); } };
+    jaxLayerEl().appendChild(b.el);
+  }
+  /* controls (toggle / number / select / action) render themselves in the mod's menu box */
+  function jaxCtl(mod, key) { jaxControls[mod] = jaxControls[mod] || []; var c = { mod: mod, key: key }; jaxControls[mod].push(c); return c; }
+  function jaxCtlValue(mod, key, def) {
+    jaxControlValues[mod] = jaxControlValues[mod] || {};
+    if (!(key in jaxControlValues[mod])) jaxControlValues[mod][key] = jaxSettings(mod).get(key, def);
+    return jaxControlValues[mod][key];
+  }
+  function renderJaxControls(box, api) {
+    (jaxControls[api.id] || []).forEach(function (c) {
+      if (c.type === "action") {
+        var b = jaxEl("button", "width:100%;margin:0 0 8px", c.label); b.type = "button"; b.className = "fullbtn"; b.tabIndex = -1;
+        b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); try { c.onClick(); } catch (err) { api.log("action error: " + (err && err.message)); } };
+        box.appendChild(b); return;
+      }
+      var row = jaxEl("div", "display:flex;align-items:center;gap:9px;margin:0 0 10px;font-size:9px;line-height:1.45");
+      if (c.type === "toggle") {
+        var chk = jaxEl("input"); chk.type = "checkbox"; chk.tabIndex = -1; chk.checked = !!jaxCtlValue(api.id, c.key, c.def);
+        chk.onchange = function () { jaxControlValues[api.id][c.key] = chk.checked; api.settings.set(c.key, chk.checked); if (c.onChange) c.onChange(chk.checked); api.rerenderMenu(); };
+        row.appendChild(chk); row.appendChild(document.createTextNode(c.label));
+      } else {
+        var sel = jaxEl("select"); sel.tabIndex = -1; sel.style.cssText = "font-size:9px;background:#0b1a4a;color:#fff;border:2px solid #fff;border-radius:4px;padding:2px";
+        c.options.forEach(function (o) { var op = jaxEl("option", "", String(o)); op.value = String(o); sel.appendChild(op); });
+        sel.value = String(jaxCtlValue(api.id, c.key, c.def));
+        sel.onchange = function () { var v = Number(sel.value); jaxControlValues[api.id][c.key] = v; api.settings.set(c.key, v); if (c.onChange) c.onChange(v); api.rerenderMenu(); };
+        row.appendChild(sel); row.appendChild(document.createTextNode(c.label));
+      }
+      box.appendChild(row);
+    });
+  }
+  /* mechanics helpers: before/after wrappers around patchFunction */
+  function jaxBefore(name, fn) {
+    return jaxPatch(name, function (orig) {
+      return function () {
+        var r = fn.apply(this, arguments);
+        if (r !== undefined) return r; /* a before-hook that returns a value replaces the call */
+        return orig.apply(this, arguments);
+      };
+    });
+  }
+  function jaxAfter(name, fn) {
+    return jaxPatch(name, function (orig) {
+      return function () { return fn.call(this, orig.apply(this, arguments), arguments); };
+    });
+  }
+  function jaxEvery(ms, fn) {
+    var id = window.setInterval(function () { try { fn(); } catch (e) { window.clearInterval(id); jaxLog("events", "every(" + ms + ") stopped after error: " + (e && e.message)); } }, ms);
+    return function () { window.clearInterval(id); };
+  }
+  function jaxPlayerName(p) { var a = pget(p, "fname"), b = pget(p, "lname"); return ((a || "?") + " " + (b || "")).trim(); }
+
+  function jaxAddMenu(modId, opts) {
+    opts = opts || {};
+    var id = String(opts.id || ("menu" + (Object.keys(jaxScreens).length + 1)));
+    if (jaxScreens[id]) return jaxScreens[id].api;
+    var s = { id: id, __mod: modId, title: opts.title || id, hint: opts.hint || "", doneLabel: opts.doneLabel || "DONE", render: opts.render, onClose: opts.onClose };
+    jaxScreens[id] = s; jaxBuildScreen(s);
+    s.api = {
+      id: id, el: s.el, body: s.body,
+      open: function () { jaxStartLayerLoop(); return jaxOpenScreen(id); },
+      close: function () { return jaxCloseScreen(id); },
+      isOpen: function () { return s.el.classList.contains("open"); },
+      hint: function (t) { s.hintEl.textContent = t || ""; },
+      rerender: function () { if (s.el.classList.contains("open")) { s.body.innerHTML = ""; try { s.render(s.body, jaxApi(s.__mod)); } catch (e) { s.body.appendChild(jaxEl("div", "color:#ff9f9f", "render error: " + (e && e.message))); } } }
+    };
+    return s.api;
+  }
+  function jaxAddButton(modId, opts) {
+    opts = opts || {};
+    var id = String(opts.id || ("btn" + (Object.keys(jaxButtons).length + 1)));
+    if (jaxButtons[id]) return jaxButtons[id].api;
+    var b = { id: id, __mod: modId, label: opts.label || id, pos: opts.pos, onClick: opts.onClick, show: opts.show || function (room) { return room === 14; } };
+    jaxButtons[id] = b; jaxBuildButton(b); jaxStartLayerLoop(); syncJaxLayer();
+    b.api = { el: b.el, setLabel: function (t) { b.el.textContent = t; }, show: function (f) { b.show = f; } };
+    return b.api;
+  }
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && jaxScreenOrder.length) { jaxCloseScreen(jaxScreenOrder[jaxScreenOrder.length - 1]); } });
+
   window.Jax = {
     version: JAX_VERSION, register: jaxRegister, mods: jaxMods, logs: jaxLogs, log: jaxLog,
     on: function (ev, cb) { (jaxListeners[ev] = jaxListeners[ev] || []).push(cb); if (ev === "ready") jaxWhenReady(cb); },
     whenReady: jaxWhenReady, patchFunction: jaxPatch, settings: jaxSettings, runCode: jaxRunCode, el: jaxEl,
+    menus: jaxScreens, buttons: jaxButtons, syncLayer: function () { syncJaxLayer(); },
     api: function (id) { return jaxApi(id || "custom"); },
     game: jaxGame,
     scriptSource: function (name) { return jaxApi("jax").scriptSource(name); }

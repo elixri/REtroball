@@ -120,6 +120,24 @@ div.gm4html5_div_class{margin:0;padding:0;border:0}
 }
 #jax-lu.open{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .15s ease,visibility 0s linear 0s}
 #jax-lu button{font-family:inherit;user-select:none;-webkit-user-select:none}
+/* mods: in-game layer (Jax api.menu / api.button) - same canvas glue and game-art skin as the lineup screen */
+#jax-game-layer{--u:1px;position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:10002;pointer-events:none;box-sizing:border-box;overflow:hidden;font-family:"Press Start 2P",monospace;color:#fff;image-rendering:pixelated}
+#jax-game-layer>*{pointer-events:auto}
+.jax-gbtn{position:absolute;display:flex;align-items:center;justify-content:center;box-sizing:border-box;cursor:pointer;user-select:none;-webkit-user-select:none;color:#fff;font-family:inherit;text-transform:uppercase;letter-spacing:calc(var(--u) * 1);text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358;background:#2240be;border:calc(var(--u) * 6) solid #2240be;border-image:var(--imgBtn,none) 3 fill / calc(var(--u) * 6) stretch;white-space:nowrap;padding:0 calc(var(--u) * 6)}
+.jax-gbtn:hover,.jax-gbtn:active{background:#162c96;border-color:#162c96;border-image-source:var(--imgBtnOn,none)}
+.jax-screen{position:absolute;inset:0;display:none;flex-direction:column;box-sizing:border-box;background:#2c68ff;padding:calc(var(--u) * 6) calc(var(--u) * 12) calc(var(--u) * 8);overflow:hidden}
+.jax-screen.open{display:flex}
+.jax-screen .jax-head{flex-shrink:0;text-align:center;padding:calc(var(--u) * 6) 0 calc(var(--u) * 2)}
+.jax-screen .jax-title{display:block;font-size:calc(var(--u) * 18);line-height:1.2;letter-spacing:calc(var(--u) * 2);text-shadow:calc(var(--u) * 3) calc(var(--u) * 3) 0 #0b2358;white-space:nowrap}
+.jax-screen .jax-body{flex:1;min-height:0;overflow:auto;scrollbar-width:none;font-size:calc(var(--u) * 9);line-height:1.6;padding:calc(var(--u) * 2) calc(var(--u) * 10) 0}
+.jax-screen .jax-body::-webkit-scrollbar{display:none}
+.jax-screen .jax-body .jax-box{background:rgba(11,26,74,.55);border:calc(var(--u) * 3) solid #fff;border-radius:calc(var(--u) * 6);padding:calc(var(--u) * 8) calc(var(--u) * 10);margin:0 0 calc(var(--u) * 8)}
+.jax-screen .jax-body .jax-row{display:flex;align-items:center;gap:calc(var(--u) * 10);padding:calc(var(--u) * 4) 0;border-bottom:calc(var(--u) * 1) solid rgba(255,255,255,.25)}
+.jax-screen .jax-body .jax-row .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jax-screen .jax-foot{display:flex;align-items:center;gap:calc(var(--u) * 8);padding:calc(var(--u) * 4) 0 0;flex-shrink:0}
+.jax-screen .jax-foot .jax-hint{flex:1;min-width:0;margin:0;font-size:calc(var(--u) * 8);line-height:1.6;color:#ffe14d;text-shadow:calc(var(--u) * 1) calc(var(--u) * 1) 0 #0b2358}
+.jax-screen .jax-foot .jax-gbtn{position:static;width:calc(var(--u) * 148);height:calc(var(--u) * 52);font-size:calc(var(--u) * 12)}
+.jax-gbtn.inline{position:static;width:auto;height:calc(var(--u) * 40);font-size:calc(var(--u) * 10);padding:0 calc(var(--u) * 12)}
 /* title drawn like the game's room title (obj_roomtitle): big, centred, hard shadow — no web-style bars */
 #jax-lu-head{flex-shrink:0;text-align:center;padding:calc(var(--u) * 6) calc(var(--u) * 14) calc(var(--u) * 2)}
 #jax-lu-head .t{display:block;font-size:calc(var(--u) * 18);line-height:1.2;letter-spacing:calc(var(--u) * 2);text-shadow:calc(var(--u) * 3) calc(var(--u) * 3) 0 #0b2358;white-space:nowrap}
